@@ -30,19 +30,27 @@ All apps on Pages share one site, so they also share browser storage. Each app s
 Practice for the Internal Medicine shelf exam. It works on a PC and on an iPhone as an installable web app.
 
 ### Features
+- **Rounds (the default screen)**: a game layer over the question bank, for when plain question blocks get hard to sit through.
+  - **Shifts**: each question is a patient. A missed patient "bounces back" a few patients later with the choices reshuffled, until you get it right (after 2 bounces it moves to Readmissions).
+  - **Confidence bets**: lock in each answer as Sure, Leaning, or Guessing. Being sure and right pays the most. Being sure and wrong costs a little XP and saves the question as a **blind spot** to drill later.
+  - **XP and ranks** from MS3 to Department Chair, combo multipliers, a shelf-pace speed bonus, a daily streak and question goal, and 16 badges.
+  - **Readmissions**: every question whose latest try was wrong, played as its own shift for bonus XP.
+  - **Lightning pimp round**: 60 seconds of rapid-fire flashcard questions. Missed cards come due again in Flashcards.
+  - **Turn a UWorld miss into a card**: write the takeaway in your own words; it becomes a flashcard in spaced review and lightning rounds.
+  - **Shift report**: first-try accuracy and a "sign-out" list of the takeaways for everything you missed.
 - **Body map**: tap an organ to study that system. Organs are colored by how well that system's questions are going.
 - **Board-style questions**: clinical vignettes with five choices. Every choice has an explanation, plus a one-line takeaway.
   - **Tutor mode** shows the answer after each question.
   - **Timed mode** gives 90 seconds per question, like the shelf, with marking and a review at the end.
   - You can cross out choices and use keyboard shortcuts on a PC.
 - **Flashcards with spaced repetition**: rate a card Again, Hard, Good or Easy, and it comes back sooner or later accordingly, Anki-style.
-- **Progress**: accuracy by system and topic, your weakest topics, and a "retry missed questions" option.
+- **Progress**: accuracy by system and topic (first tries only, including Rounds), your weakest topics, and a "retry missed questions" option.
 - **Library**: edit any question or card, add your own, and import flashcards from Anki or a spreadsheet.
   - **Flag**: mark anything that looks wrong so you can find it later.
   - **Backup**: export or import your progress.
 
 ### Content
-`shelf-prep/content.ts` holds the starter bank: 36 original questions and 54 flashcards across 9 systems (cardiology, pulmonology, GI, renal, endocrine, heme/onc, ID, rheumatology, neurology).
+`shelf-prep/content.ts` and `shelf-prep/cases.ts` hold the starter bank: 97 original questions and 102 flashcards across 9 systems (cardiology, pulmonology, GI, renal, endocrine, heme/onc, ID, rheumatology, neurology), including ambulatory topics like screening and prevention.
 - **Accuracy:** the starter bank was written by an AI for practice and can contain mistakes. It's not a substitute for vetted resources like UWorld or the NBME practice exams. Check anything surprising and flag it.
 - **Your edits:** edits made in the app are stored separately, so the original stays available through "Restore original".
 

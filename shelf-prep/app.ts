@@ -5,15 +5,15 @@ import {
 } from './store.js';
 import { RATINGS, isDue, isNew, nextLabel, schedule, type Rating } from './srs.js';
 import { bodySvg, level, type Level } from './body.js';
+import { esc, LETTERS, plural, shuffle, uid } from './util.js';
+import { createGame } from './game.js';
 
 let db = load();
 const $app = document.getElementById('app') as HTMLElement;
 
 const commit = () => { save(db); render(); };
+const game = createGame({ db: () => db, render: () => render(), go: (h) => go(h), toast: (m) => toast(m) });
 
-const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
-const LETTERS = 'ABCDEFGH';
 const SECONDS_PER_QUESTION = 90; // shelf exam pace
 const NEW_CARDS_PER_SESSION = 20;
 
@@ -26,19 +26,9 @@ function toast(msg: string) {
   toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
 }
 
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const shuffle = <T>(arr: T[]) => {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------- routing ----------
-// #home | #system/<id> | #quiz | #quiz/new | #quiz/review/<i> | #cards | #cards/<all|system>
+// #play | #play/shift | #play/lightning | #home | #system/<id> | #quiz | #quiz/new | #quiz/review/<i> | #cards | #cards/<all|system>
 // #progress | #library | #library/q/<id|new> | #library/c/<id|new> | #library/import
 function route() {
   const [view = 'home', ...rest] = location.hash.slice(1).split('/');
@@ -628,7 +618,7 @@ function matchSystem(raw: string | undefined): SystemId | null {
 }
 
 // ---------- render ----------
-const TAB_FOR: Record<string, string> = { home: 'home', system: 'home', quiz: 'quiz', cards: 'cards', progress: 'progress', library: 'library' };
+const TAB_FOR: Record<string, string> = { play: 'play', home: 'home', system: 'home', quiz: 'quiz', cards: 'cards', progress: 'progress', library: 'library' };
 
 function render() {
   const { view, rest } = route();
@@ -641,8 +631,11 @@ function render() {
     html = `<p>Something went wrong: ${esc(err instanceof Error ? err.message : err)}</p><button class="btn" data-action="nav" data-hash="home">Home</button>`;
   }
   $app.innerHTML = html;
-  window.scrollTo(0, 0);
+  if (view !== 'play' || location.hash !== lastHash) window.scrollTo(0, 0);
+  lastHash = location.hash;
+  if (view === 'play') game.afterRender();
 }
+let lastHash = '';
 
 function renderView(view: string, rest: string[]): string {
   const s = db.session;
@@ -658,6 +651,8 @@ function renderView(view: string, rest: string[]): string {
     case 'cards':
       if (rest[0] === 'all' || isSystemId(rest[0])) return viewCardReview(rest[0] as SystemId | 'all');
       return viewCardHome();
+    case 'play':
+      return game.view(rest);
     case 'progress':
       return viewProgress();
     case 'library':
@@ -789,10 +784,13 @@ const actions: Record<string, Action> = {
     wipe();
     db = load();
     cardSession = null;
-    go('home');
+    game.reset();
+    go('play');
     render();
   },
 };
+
+Object.assign(actions, game.actions);
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-action]');
@@ -813,6 +811,7 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const { view, rest } = route();
   const key = e.key.toLowerCase();
+  if (view === 'play' && game.onKey(e, rest)) return;
   if (view === 'quiz' && !rest.length && db.session && !db.session.finished) {
     const s = db.session;
     const n = '12345678'.indexOf(key) >= 0 ? '12345678'.indexOf(key) : LETTERS.toLowerCase().indexOf(key);
@@ -846,7 +845,8 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement | HTMLSelectElement;
   const kind = el.dataset.input;
-  if (kind === 'lib-system') { lib.system = isSystemId(el.value) ? el.value : ''; render(); }
+  if (kind?.startsWith('g-')) game.onChange(el);
+  else if (kind === 'lib-system') { lib.system = isSystemId(el.value) ? el.value : ''; render(); }
   else if (kind === 'lib-flagged') { lib.flagged = (el as HTMLInputElement).checked; render(); }
   else if (kind === 'import-file') {
     const file = (el as HTMLInputElement).files?.[0];
@@ -859,6 +859,7 @@ document.addEventListener('change', async (e) => {
       db = await importBackup(file);
       save(db);
       cardSession = null;
+      game.reset();
       toast('Backup imported.');
       render();
     } catch (err) {
@@ -874,7 +875,8 @@ document.addEventListener('submit', (e) => {
   const field = (name: string) => String(fd.get(name) ?? '').trim();
   const kind = form.dataset.form;
 
-  if (kind === 'quiz-setup') {
+  if (kind?.startsWith('g-')) game.onSubmit(kind, fd, form);
+  else if (kind === 'quiz-setup') {
     const systems = fd.getAll('sys').map(String).filter(isSystemId);
     if (!systems.length) return toast('Pick at least one system.');
     if (db.session && !db.session.finished && !confirm('Discard your unfinished block?')) return;
@@ -940,6 +942,6 @@ document.addEventListener('submit', (e) => {
 });
 
 // ---------- start ----------
-if (!location.hash) history.replaceState(null, '', '#home');
+if (!location.hash) history.replaceState(null, '', '#play');
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

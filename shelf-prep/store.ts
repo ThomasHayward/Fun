@@ -31,6 +31,74 @@ export interface QuizSession {
   finished: boolean;
 }
 
+// ---------- game (Rounds) ----------
+export type Confidence = 'sure' | 'lean' | 'guess';
+
+/** A question presented as a patient in a shift. */
+export interface Patient {
+  qid: string;
+  order: number[]; // display position -> original choice index (choices are shuffled)
+  bounces: number; // times this patient has come back after a miss
+  bed: number;
+}
+
+export interface ShiftEntry {
+  qid: string;
+  correct: boolean;
+  conf: Confidence;
+  bounce: boolean; // answered as a bounce-back (not the first try)
+  xp: number;
+}
+
+export type ShiftKind = 'mixed' | 'system' | 'readmit' | 'blind';
+
+export interface Shift {
+  kind: ShiftKind;
+  system: SystemId | null;
+  size: number;
+  label: string;
+  queue: Patient[]; // queue[0] is the patient being seen
+  total: number;
+  phase: 'ask' | 'reveal';
+  pick: number | null; // display index
+  struck: number[]; // display indices
+  last: { correct: boolean; gain: number; conf: Confidence; blind: boolean; mult: number; speed: boolean } | null;
+  combo: number;
+  bestCombo: number;
+  xp: number;
+  bonus: number;
+  log: ShiftEntry[];
+  discharged: number;
+  transferred: number;
+  startedAt: number;
+  qStartedAt: number;
+  endedAt: number | null;
+  newBadges: string[];
+}
+
+export interface Game {
+  xp: number;
+  badges: Record<string, number>; // badge id -> when earned
+  activeDays: string[]; // YYYY-MM-DD, local time
+  dailyGoal: number;
+  goalDays: string[]; // days the goal was hit
+  lightningBest: number;
+  blindSpots: string[]; // questions answered wrong while "sure"
+  sureStreak: number;
+  readmitsCleared: number;
+  missesLogged: number;
+  shiftsDone: number;
+  sound: boolean;
+  shift: Shift | null;
+}
+
+export function blankGame(): Game {
+  return {
+    xp: 0, badges: {}, activeDays: [], dailyGoal: 20, goalDays: [], lightningBest: 0, blindSpots: [],
+    sureStreak: 0, readmitsCleared: 0, missesLogged: 0, shiftsDone: 0, sound: false, shift: null,
+  };
+}
+
 export interface Db {
   attempts: Attempt[];
   cardStates: Record<string, CardState>;
@@ -41,6 +109,7 @@ export interface Db {
   hidden: string[]; // deleted starter question/card ids
   flags: Record<string, Flag>; // question/card id -> flag
   session: QuizSession | null;
+  game: Game;
 }
 
 function blank(): Db {
@@ -54,13 +123,19 @@ function blank(): Db {
     hidden: [],
     flags: {},
     session: null,
+    game: blankGame(),
   };
+}
+
+/** Fill in fields that older saves don't have. */
+function upgrade(data: Partial<Db>): Db {
+  return { ...blank(), ...data, game: { ...blankGame(), ...(data.game ?? {}) } };
 }
 
 export function load(): Db {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...blank(), ...JSON.parse(raw) };
+    if (raw) return upgrade(JSON.parse(raw));
   } catch (err) {
     console.warn('Could not read saved data', err);
   }
@@ -156,5 +231,5 @@ export async function importBackup(file: File): Promise<Db> {
   if (!data || !Array.isArray(data.attempts) || typeof data.cardStates !== 'object') {
     throw new Error('That file is not a Shelf Prep backup.');
   }
-  return { ...blank(), ...data };
+  return upgrade(data);
 }
