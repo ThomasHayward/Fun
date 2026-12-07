@@ -2,6 +2,8 @@
 // Written for practice, not as a substitute for vetted resources. Anything can be edited or
 // flagged in the app; edits are stored separately so this file stays the pristine original.
 
+import { MORE_CARDS, MORE_QUESTIONS } from './cases.js';
+
 export type SystemId = 'cardio' | 'pulm' | 'gi' | 'renal' | 'endo' | 'heme' | 'id' | 'rheum' | 'neuro';
 
 export interface System {
@@ -40,7 +42,7 @@ export const SYSTEMS: System[] = [
   { id: 'neuro', name: 'Neurology' },
 ];
 
-export const QUESTIONS: Question[] = [
+const BASE_QUESTIONS: Question[] = [
   // ---------- Cardiology ----------
   {
     id: 'q-cardio-1',
@@ -692,7 +694,7 @@ export const QUESTIONS: Question[] = [
 
 const card = (system: SystemId, n: number, front: string, back: string): Card => ({ id: `c-${system}-${n}`, system, front, back });
 
-export const CARDS: Card[] = [
+const BASE_CARDS: Card[] = [
   card('cardio', 1, 'Which medication classes reduce mortality in HFrEF?', 'ARNI/ACE inhibitor/ARB, evidence-based beta-blocker (carvedilol, metoprolol succinate, bisoprolol), mineralocorticoid receptor antagonist, SGLT2 inhibitor.'),
   card('cardio', 2, 'Inferior MI + hypotension + elevated JVP + clear lungs', 'Right ventricular infarction. Give IV fluids; avoid nitrates, diuretics, and morphine.'),
   card('cardio', 3, 'Crescendo-decrescendo systolic murmur at the RUSB radiating to the carotids', 'Aortic stenosis. Symptoms: angina, syncope, heart failure. Treat symptomatic severe AS with valve replacement.'),
@@ -756,3 +758,6 @@ export const CARDS: Card[] = [
   card('neuro', 5, 'Guillain-Barré syndrome', 'Ascending weakness, areflexia, albuminocytologic dissociation. Monitor FVC; treat with IVIG or plasmapheresis (not steroids).'),
   card('neuro', 6, 'Wernicke encephalopathy', 'Confusion, ophthalmoplegia, ataxia. Give IV thiamine before glucose.'),
 ];
+
+export const QUESTIONS: Question[] = [...BASE_QUESTIONS, ...MORE_QUESTIONS];
+export const CARDS: Card[] = [...BASE_CARDS, ...MORE_CARDS];
