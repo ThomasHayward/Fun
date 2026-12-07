@@ -5,7 +5,6 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ES
 
 export const LETTERS = 'ABCDEFGH';
 
-export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 export const shuffle = <T>(arr: T[]) => {
   const a = [...arr];

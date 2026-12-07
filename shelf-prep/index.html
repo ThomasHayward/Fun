@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2a5d84">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Shelf Prep">
-  <title>Shelf Prep</title>
+  <meta name="apple-mobile-web-app-title" content="Bugs &amp; Drugs">
+  <title>Bugs &amp; Drugs</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -15,15 +15,12 @@
 </head>
 <body>
   <div class="shell">
-    <nav class="tabs" id="tabs">
-      <div class="brand">Shelf Prep</div>
-      <button data-action="nav" data-hash="play"><span class="ico">🏥</span><span>Rounds</span></button>
-      <button data-action="nav" data-hash="drugs"><span class="ico">💊</span><span>Drugs</span></button>
-      <button data-action="nav" data-hash="home"><span class="ico">🫀</span><span>Body</span></button>
-      <button data-action="nav" data-hash="quiz"><span class="ico">📝</span><span>Questions</span></button>
-      <button data-action="nav" data-hash="cards"><span class="ico">🗂️</span><span>Flashcards</span></button>
-      <button data-action="nav" data-hash="progress"><span class="ico">📈</span><span>Progress</span></button>
-      <button data-action="nav" data-hash="library"><span class="ico">📚</span><span>Library</span></button>
+    <nav class="tabs" id="tabs" aria-label="Sections">
+      <div class="brand">Bugs &amp; Drugs</div>
+      <button data-action="nav" data-hash="drugs" data-tab="drugs"><span class="ico">🦠</span><span>Play</span></button>
+      <button data-action="nav" data-hash="drugs/codex" data-tab="drugs/codex"><span class="ico">📖</span><span>Codex</span></button>
+      <button data-action="nav" data-hash="drugs/grid/bact" data-tab="drugs/grid"><span class="ico">🧫</span><span>Grid</span></button>
+      <button data-action="nav" data-hash="me" data-tab="me"><span class="ico">🏅</span><span>Me</span></button>
     </nav>
     <main id="app"></main>
   </div>

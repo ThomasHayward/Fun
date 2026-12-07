@@ -1,11 +1,12 @@
-// Offline cache: serve app files from cache, refresh in the background.
+// Offline support. Network first, so a new version shows up on the next load;
+// the cached copy is used only when the network is unavailable.
 // Loaded as a classic script (not a module), so no imports/exports here.
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-const CACHE = 'shelf-prep-v3';
+const CACHE = 'bugs-and-drugs-v4';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
-  'app.js', 'content.js', 'cases.js', 'store.js', 'srs.js', 'body.js', 'game.js', 'util.js', 'abx.js', 'drugs.js',
+  'app.js', 'store.js', 'rewards.js', 'drugs.js', 'abx.js', 'util.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -25,11 +26,13 @@ sw.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(e.request, { ignoreSearch: true });
-      const network = fetch(e.request)
-        .then((res) => { if (res.ok) cache.put(e.request, res.clone()); return res; })
-        .catch(() => cached ?? Response.error());
-      return cached ?? network;
+      try {
+        const res = await fetch(e.request, { cache: 'no-cache' });
+        if (res.ok) cache.put(e.request, res.clone());
+        return res;
+      } catch {
+        return (await cache.match(e.request, { ignoreSearch: true })) ?? Response.error();
+      }
     })
   );
 });

@@ -1,7 +1,7 @@
 {
-  "name": "Shelf Prep",
-  "short_name": "Shelf Prep",
-  "description": "Internal Medicine shelf practice: questions, flashcards and a body-systems map.",
+  "name": "Bugs & Drugs",
+  "short_name": "Bugs & Drugs",
+  "description": "Learn antibiotics, antifungals, antivirals, and antiparasitics through quick games.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
