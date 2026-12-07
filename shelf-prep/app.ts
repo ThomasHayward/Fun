@@ -7,12 +7,14 @@ import { RATINGS, isDue, isNew, nextLabel, schedule, type Rating } from './srs.j
 import { bodySvg, level, type Level } from './body.js';
 import { esc, LETTERS, plural, shuffle, uid } from './util.js';
 import { createGame } from './game.js';
+import { createDrugs } from './drugs.js';
 
 let db = load();
 const $app = document.getElementById('app') as HTMLElement;
 
 const commit = () => { save(db); render(); };
 const game = createGame({ db: () => db, render: () => render(), go: (h) => go(h), toast: (m) => toast(m) });
+const drugs = createDrugs({ db: () => db, render: () => render(), go: (h) => go(h), toast: (m) => toast(m), rewards: game.rewards });
 
 const SECONDS_PER_QUESTION = 90; // shelf exam pace
 const NEW_CARDS_PER_SESSION = 20;
@@ -28,7 +30,7 @@ function toast(msg: string) {
 
 
 // ---------- routing ----------
-// #play | #play/shift | #play/lightning | #home | #system/<id> | #quiz | #quiz/new | #quiz/review/<i> | #cards | #cards/<all|system>
+// #play | #play/shift | #play/lightning | #drugs | #drugs/<sprint|pimp|rx> | #drugs/codex[/<id>] | #drugs/grid/<cat> | #home | #system/<id> | #quiz | #quiz/new | #quiz/review/<i> | #cards | #cards/<all|system>
 // #progress | #library | #library/q/<id|new> | #library/c/<id|new> | #library/import
 function route() {
   const [view = 'home', ...rest] = location.hash.slice(1).split('/');
@@ -618,7 +620,7 @@ function matchSystem(raw: string | undefined): SystemId | null {
 }
 
 // ---------- render ----------
-const TAB_FOR: Record<string, string> = { play: 'play', home: 'home', system: 'home', quiz: 'quiz', cards: 'cards', progress: 'progress', library: 'library' };
+const TAB_FOR: Record<string, string> = { play: 'play', drugs: 'drugs', home: 'home', system: 'home', quiz: 'quiz', cards: 'cards', progress: 'progress', library: 'library' };
 
 function render() {
   const { view, rest } = route();
@@ -631,9 +633,11 @@ function render() {
     html = `<p>Something went wrong: ${esc(err instanceof Error ? err.message : err)}</p><button class="btn" data-action="nav" data-hash="home">Home</button>`;
   }
   $app.innerHTML = html;
-  if (view !== 'play' || location.hash !== lastHash) window.scrollTo(0, 0);
+  const gamey = view === 'play' || view === 'drugs';
+  if (!gamey || location.hash !== lastHash) window.scrollTo(0, 0);
   lastHash = location.hash;
-  if (view === 'play') game.afterRender();
+  if (view === 'drugs') drugs.afterRender();
+  if (gamey) game.afterRender(); // promotions and confetti are shared
 }
 let lastHash = '';
 
@@ -653,6 +657,8 @@ function renderView(view: string, rest: string[]): string {
       return viewCardHome();
     case 'play':
       return game.view(rest);
+    case 'drugs':
+      return drugs.view(rest);
     case 'progress':
       return viewProgress();
     case 'library':
@@ -785,12 +791,13 @@ const actions: Record<string, Action> = {
     db = load();
     cardSession = null;
     game.reset();
+    drugs.reset();
     go('play');
     render();
   },
 };
 
-Object.assign(actions, game.actions);
+Object.assign(actions, game.actions, drugs.actions);
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-action]');
@@ -812,6 +819,7 @@ document.addEventListener('keydown', (e) => {
   const { view, rest } = route();
   const key = e.key.toLowerCase();
   if (view === 'play' && game.onKey(e, rest)) return;
+  if (view === 'drugs' && (game.onKey(e, ['']) || drugs.onKey(e, rest))) return;
   if (view === 'quiz' && !rest.length && db.session && !db.session.finished) {
     const s = db.session;
     const n = '12345678'.indexOf(key) >= 0 ? '12345678'.indexOf(key) : LETTERS.toLowerCase().indexOf(key);
@@ -860,6 +868,7 @@ document.addEventListener('change', async (e) => {
       save(db);
       cardSession = null;
       game.reset();
+      drugs.reset();
       toast('Backup imported.');
       render();
     } catch (err) {

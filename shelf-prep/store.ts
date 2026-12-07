@@ -99,6 +99,22 @@ export function blankGame(): Game {
   };
 }
 
+// ---------- Bugs & Drugs ----------
+export interface DrugStat {
+  right: number;
+  wrong: number;
+  streak: number; // correct answers in a row about this drug
+  last: number; // when last asked
+}
+
+export interface DrugsProgress {
+  stats: Record<string, DrugStat>; // drug id -> stat
+  rxRight: string[]; // Empiric Rx cases answered right at least once
+  sprintBest: number;
+}
+
+export const blankDrugs = (): DrugsProgress => ({ stats: {}, rxRight: [], sprintBest: 0 });
+
 export interface Db {
   attempts: Attempt[];
   cardStates: Record<string, CardState>;
@@ -110,6 +126,7 @@ export interface Db {
   flags: Record<string, Flag>; // question/card id -> flag
   session: QuizSession | null;
   game: Game;
+  drugs: DrugsProgress;
 }
 
 function blank(): Db {
@@ -124,12 +141,17 @@ function blank(): Db {
     flags: {},
     session: null,
     game: blankGame(),
+    drugs: blankDrugs(),
   };
 }
 
 /** Fill in fields that older saves don't have. */
 function upgrade(data: Partial<Db>): Db {
-  return { ...blank(), ...data, game: { ...blankGame(), ...(data.game ?? {}) } };
+  return {
+    ...blank(), ...data,
+    game: { ...blankGame(), ...(data.game ?? {}) },
+    drugs: { ...blankDrugs(), ...(data.drugs ?? {}) },
+  };
 }
 
 export function load(): Db {

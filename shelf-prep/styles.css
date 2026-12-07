@@ -431,3 +431,79 @@ section.card { margin-top: 16px; }
   .hero-stats { width: 100%; justify-content: space-around; }
   .stem { font-size: 16px; }
 }
+
+/* Bugs & Drugs */
+.link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+.intro { margin: -6px 0 12px; }
+.mastery { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+.mastery-row { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 8px; border-radius: 10px; cursor: pointer; text-align: left; }
+.mastery-row:hover { background: var(--accent-soft); }
+.mastery-row .xpbar { height: 8px; margin: 4px 0 0; }
+.m-icon { font-size: 24px; }
+.scope-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 0; }
+.scope-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+.scope-chip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.lt-ready .scope-chips { justify-content: center; margin: 0; }
+.weak-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.weak-chip { border: 1px solid var(--bad); background: var(--bad-soft); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+.q-tag { margin: 0 0 6px; }
+.drug-mini { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+
+.sprint-card { min-height: 190px; }
+.sprint-card p { margin: 0; }
+.sprint-card .front { font-size: 22px; }
+.sprint-card .bug { font-size: 18px; color: var(--accent); }
+.sprint-note { margin-top: 10px !important; }
+.yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.yn .btn { padding: 18px 10px; font-size: 20px; position: relative; flex-direction: column; gap: 0; }
+.yn-yes { background: var(--ok); color: #fff; }
+.yn-no { background: var(--bad); color: #fff; }
+.yn .key { display: none; font-size: 11px; font-weight: 500; opacity: .8; }
+@media (hover: hover) and (pointer: fine) { .yn .key { display: block; } }
+
+.cls-head { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 6px; }
+.codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+.codex-tile {
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; cursor: pointer; font-size: 14px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--lvl-none); border-radius: 10px; padding: 10px 12px;
+}
+.codex-tile:hover { border-color: var(--accent); }
+.codex-tile.s1 { border-left-color: var(--lvl-mid); }
+.codex-tile.s2 { border-left-color: var(--accent); }
+.codex-tile.s3 { border-left-color: var(--gold); background: linear-gradient(135deg, var(--surface) 60%, rgba(230,162,60,.14)); }
+.codex-tile.shaky { border-left-color: var(--bad); }
+.stars { color: var(--gold); letter-spacing: 1px; font-size: 14px; }
+.big-stars { font-size: 22px; }
+.drug-card h3 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 4px; }
+.drug-card p { margin: 4px 0; }
+.drug-card ul { margin: 4px 0; padding-left: 20px; }
+.drug-card .badge { margin-right: 4px; }
+.cov-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 2px; }
+.cov-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.cov-chip.cov-yes { background: var(--ok-soft); border-color: var(--ok); color: var(--text); font-weight: 600; }
+.cov-chip.cov-some { background: rgba(230,162,60,.15); border-color: var(--lvl-mid); color: var(--text); }
+.cov-chip.cov-no { opacity: .6; }
+
+.grid-wrap { overflow-x: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.spectrum { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+.spectrum th, .spectrum td { border-bottom: 1px solid var(--line); padding: 5px 6px; }
+.spectrum thead th { position: sticky; top: 0; background: var(--surface); font-size: 12px; white-space: nowrap; }
+.spectrum tbody th { text-align: left; font-weight: 500; position: sticky; left: 0; background: var(--surface); min-width: 130px; max-width: 190px; z-index: 1; }
+.spectrum tbody th .link { font-weight: 500; text-decoration: none; color: var(--text); }
+.spectrum .cls-row th { position: static; background: var(--accent-soft); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 3px 8px; }
+.spectrum td.cell { text-align: center; min-width: 38px; font-weight: 800; }
+.spectrum td.cov-yes { background: var(--ok-soft); color: var(--ok); }
+.spectrum td.cov-some { background: rgba(230,162,60,.15); color: var(--lvl-mid); }
+.spectrum.hidden-mode td.cell { background: var(--bg); cursor: pointer; }
+.spectrum.hidden-mode td.cell span { visibility: hidden; }
+.spectrum.hidden-mode td.cell.shown.cov-yes { background: var(--ok-soft); }
+.spectrum.hidden-mode td.cell.shown.cov-some { background: rgba(230,162,60,.15); }
+.spectrum.hidden-mode td.cell.shown.cov-no { background: var(--surface); }
+.spectrum.hidden-mode td.cell.shown span { visibility: visible; }
+.spectrum.hidden-mode td.cell.shown.cov-no span::after { content: '✗'; color: var(--muted); font-weight: 400; }
+.tabs-inline.wrap { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+.tabs-inline.wrap button { padding: 6px 10px; }
+@media (max-width: 420px) {
+  .tabs button { font-size: 10px; padding: 4px 0; }
+  .tabs button span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

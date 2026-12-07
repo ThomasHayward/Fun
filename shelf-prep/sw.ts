@@ -2,10 +2,10 @@
 // Loaded as a classic script (not a module), so no imports/exports here.
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
-const CACHE = 'shelf-prep-v2';
+const CACHE = 'shelf-prep-v3';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.json',
-  'app.js', 'content.js', 'cases.js', 'store.js', 'srs.js', 'body.js', 'game.js', 'util.js',
+  'app.js', 'content.js', 'cases.js', 'store.js', 'srs.js', 'body.js', 'game.js', 'util.js', 'abx.js', 'drugs.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

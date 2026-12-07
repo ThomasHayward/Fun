@@ -76,6 +76,11 @@ const BADGES: Badge[] = [
   { id: 'grand-rounds', icon: '🫀', name: 'Grand Rounds', desc: 'Answer a question in every system.' },
   { id: 'century', icon: '💯', name: 'Century', desc: 'Answer 100 questions.' },
   { id: 'night-float', icon: '🦉', name: 'Night Float', desc: 'Finish a shift between 11 pm and 4 am.' },
+  { id: 'abx-sprint-15', icon: '🦠', name: 'Spectrum Savant', desc: 'Score 15+ in a Spectrum Sprint.' },
+  { id: 'abx-perfect', icon: '💊', name: 'Pharmacist on Rounds', desc: 'Finish a Pimp or Empiric Rx set with no misses.' },
+  { id: 'abx-steward', icon: '🛡️', name: 'Antibiotic Steward', desc: 'Get 25 different Empiric Rx cases right.' },
+  { id: 'abx-formulary', icon: '📖', name: 'Walking Formulary', desc: 'Master 25 drugs (3 stars each).' },
+  { id: 'abx-broad', icon: '🧪', name: 'Broad Spectrum', desc: 'Master a drug from each of the four classes.' },
 ];
 const badgeById = (id: string) => BADGES.find((b) => b.id === id);
 
@@ -189,7 +194,7 @@ export function createGame(host: GameHost) {
     const g = game();
     if (g.badges[id]) return;
     g.badges[id] = Date.now();
-    if (g.shift && !g.shift.endedAt) g.shift.newBadges.push(id);
+    if (g.shift && !g.shift.endedAt && location.hash.startsWith('#play/shift')) g.shift.newBadges.push(id);
     const b = badgeById(id);
     if (b) host.toast(`🏅 Badge earned: ${b.icon} ${b.name}`);
     sfx('badge');
@@ -916,5 +921,15 @@ export function createGame(host: GameHost) {
   /** Forget in-memory state (after erasing or importing progress). */
   function reset() { lightning = null; }
 
-  return { view, afterRender, actions, onKey, onChange, onSubmit, reset };
+  /** Hooks for other study modes (Bugs & Drugs) to share XP, ranks, badges, and the streak. */
+  const rewards = {
+    addXp,
+    award,
+    studied: () => afterStudy(),
+    sfx,
+    celebrate: () => { pendingConfetti = true; },
+    rank: () => RANKS[rankOf(game().xp)],
+  };
+
+  return { view, afterRender, actions, onKey, onChange, onSubmit, reset, rewards };
 }
