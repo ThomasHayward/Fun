@@ -1,19 +1,10 @@
 // Bugs & Drugs: learn antimicrobials through quick games built from the drug data in abx.ts.
 // Spectrum Sprint (does X cover Y?), Pimp sets (questions generated from the data, weighted to your
 // weak drugs), Empiric Rx cases, a collectible Codex with mastery stars, and a Spectrum Grid.
-// Shares XP, ranks, badges, and the streak with Rounds.
 import { CASES, CATS, COLUMNS, DRUGS, type Column, type Drug, type DrugCat, type RxCase } from './abx.js';
 import { save, type Db, type DrugStat } from './store.js';
+import type { Rewards } from './rewards.js';
 import { esc, LETTERS, plural, shuffle } from './util.js';
-
-export interface Rewards {
-  addXp: (n: number) => void;
-  award: (id: string) => void;
-  studied: () => void;
-  sfx: (kind: 'ok' | 'bad' | 'level' | 'badge') => void;
-  celebrate: () => void;
-  rank: () => { name: string; icon: string };
-}
 
 export interface DrugHost {
   db: () => Db;
@@ -21,6 +12,8 @@ export interface DrugHost {
   go: (hash: string) => void;
   toast: (msg: string) => void;
   rewards: Rewards;
+  /** Extra home-screen cards from the Trainer: `top` goes above the games, `more` after them. */
+  hubExtras?: () => { top: string; more: string };
 }
 
 type Scope = DrugCat | 'all';
@@ -44,14 +37,14 @@ const comboMult = (combo: number) => (combo >= 10 ? 3 : combo >= 6 ? 2 : combo >
 
 // ---------- data helpers ----------
 const DRUG_BY_ID = new Map(DRUGS.map((d) => [d.id, d]));
-const drugById = (id: string | undefined) => (id ? DRUG_BY_ID.get(id) : undefined);
-const catOf = (id: DrugCat) => CATS.find((c) => c.id === id)!;
+export const drugById = (id: string | undefined) => (id ? DRUG_BY_ID.get(id) : undefined);
+export const catOf = (id: DrugCat) => CATS.find((c) => c.id === id)!;
 const isCat = (s: string | undefined): s is DrugCat => CATS.some((c) => c.id === s);
 const inScope = (d: Drug, scope: Scope) => scope === 'all' || d.cats.includes(scope);
 const groupOf = (d: Drug) => d.mg ?? d.cls;
 
-type Cover = 'yes' | 'some' | 'no';
-function coverage(d: Drug, key: string): Cover {
+export type Cover = 'yes' | 'some' | 'no';
+export function coverage(d: Drug, key: string): Cover {
   const tokens = (d.cov ?? '').split(/\s+/);
   if (tokens.includes(key)) return 'yes';
   if (tokens.includes(`~${key}`)) return 'some';
@@ -59,15 +52,15 @@ function coverage(d: Drug, key: string): Cover {
 }
 const skips = (d: Drug, key: string) => (d.skip ?? '').split(/\s+/).includes(key);
 /** Clear yes/no coverage that's fair to drill (no "sometimes", nothing debatable). */
-const drillable = (d: Drug, key: string) => !skips(d, key) && coverage(d, key) !== 'some';
+export const drillable = (d: Drug, key: string) => !skips(d, key) && coverage(d, key) !== 'some';
 
 /** Drugs that belong in a category's coverage grid. */
-function gridDrugs(cat: DrugCat): Drug[] {
+export function gridDrugs(cat: DrugCat): Drug[] {
   return DRUGS.filter((d) => d.cats.includes(cat) && !d.noGrid && COLUMNS[cat].some((c) => coverage(d, c.key) !== 'no'));
 }
 
 // ---------- in-memory sessions ----------
-interface Item {
+export interface Item {
   kind: 'pimp' | 'rx';
   tag: string; // small label above the question
   prompt: string;
@@ -147,6 +140,7 @@ export function createDrugs(host: DrugHost) {
     const mastered = DRUGS.filter((d) => stars(d.id) === 3);
     if (mastered.length >= FORMULARY_GOAL) host.rewards.award('abx-formulary');
     if (CATS.every((c) => mastered.some((d) => d.cats.includes(c.id)))) host.rewards.award('abx-broad');
+    if (mastered.length === DRUGS.length) host.rewards.award('abx-all');
   }
 
   /** Weak and unseen drugs come up more often. */
@@ -284,6 +278,7 @@ export function createDrugs(host: DrugHost) {
     if (ok) {
       s.combo++;
       s.best = Math.max(s.best, s.combo);
+      if (s.combo >= 10) host.rewards.award('abx-combo-10');
       if (first) { mult = comboMult(s.combo); gain = Math.round((it.kind === 'rx' ? RX_XP : PIMP_XP) * mult); } else gain = BOUNCE_XP;
     } else {
       s.combo = 0;
@@ -333,6 +328,7 @@ export function createDrugs(host: DrugHost) {
       s.bonus = SET_BONUS;
       if (s.total >= 5 && !s.missed.length) { s.bonus += PERFECT_BONUS; host.rewards.award('abx-perfect'); }
       host.rewards.addXp(s.bonus);
+      host.rewards.award('abx-first');
       host.rewards.celebrate();
       persist();
     }
@@ -370,6 +366,7 @@ export function createDrugs(host: DrugHost) {
     sp.locked = true;
     sp.flash = { ok };
     record(sp.q.drug, ok);
+    host.rewards.studied();
     if (ok) {
       sp.score++;
       sp.endsAt = Math.min(sp.endsAt + SPRINT_RIGHT * 1000, Date.now() + SPRINT_SECONDS * 1000);
@@ -397,7 +394,7 @@ export function createDrugs(host: DrugHost) {
     sp.xp = sp.score * SPRINT_XP;
     host.rewards.addXp(sp.xp);
     if (sp.score >= 15) host.rewards.award('abx-sprint-15');
-    if (sp.answered) host.rewards.studied();
+    if (sp.score >= 25) host.rewards.award('abx-sprint-25');
     if (sp.newBest && sp.score) host.rewards.celebrate();
     persist();
     host.render();
@@ -424,7 +421,6 @@ export function createDrugs(host: DrugHost) {
   }
 
   function viewHub() {
-    const rank = host.rewards.rank();
     const p = prog();
     const inS = DRUGS.filter((d) => inScope(d, scope));
     const cases = CASES.filter((c) => scope === 'all' || c.cat === scope);
@@ -442,10 +438,11 @@ export function createDrugs(host: DrugHost) {
         <span class="muted small">${earned}★</span></button>`;
     }).join('');
 
-    return `<header class="top"><h1>Bugs &amp; Drugs</h1>
-        <span class="hud-chip" title="Your Rounds rank (shared XP)">${rank.icon} ${esc(rank.name)}</span></header>
-      <p class="muted small intro">${DRUGS.length} antimicrobials and ${CASES.length} clinical cases. Every drill feeds the same XP, rank, streak, and badges as Rounds. Stars track how well you know each drug: 5 right in a row earns ★★★.</p>
+    return `<header class="top"><h1>Bugs &amp; Drugs</h1></header>
+      ${host.rewards.hero()}
+      <p class="muted small intro">${DRUGS.length} antimicrobials and ${CASES.length} clinical cases. Stars track how well you know each drug: 5 right in a row earns ★★★.</p>
       <section class="card mastery">${mastery}</section>
+      ${host.hubExtras?.().top ?? ''}
       ${scopeChips()}
       <div class="play-grid">
         <section class="card mode mode-shift">
@@ -473,6 +470,7 @@ export function createDrugs(host: DrugHost) {
           <div class="row tight"><button class="btn ghost" data-action="nav" data-hash="drugs/codex">Open Codex</button>
             <button class="btn ghost" data-action="nav" data-hash="drugs/grid/${scope === 'all' ? 'bact' : scope}">Spectrum Grid</button></div>
         </section>
+        ${host.hubExtras?.().more ?? ''}
       </div>
       ${weak.length ? `<h2>Shaky drugs <span class="muted small">missed last time</span></h2>
         <div class="weak-list">${weak.map((d) => `<button class="weak-chip" data-action="nav" data-hash="drugs/codex/${d.id}">${esc(d.name)}</button>`).join('')}</div>
@@ -640,7 +638,7 @@ export function createDrugs(host: DrugHost) {
         }).join('')}</div>`).join(''));
     }
     const total = DRUGS.reduce((n, d) => n + stars(d.id), 0);
-    return `<header class="top">${back()}<h1>Drug Codex</h1><span class="hud-chip">${total}/${DRUGS.length * 3}★</span></header>
+    return `<header class="top"><h1>Drug Codex</h1><span class="hud-chip">${total}/${DRUGS.length * 3}★</span></header>
       ${scopeChips()}
       ${groups.join('')}`;
   }
@@ -693,7 +691,7 @@ export function createDrugs(host: DrugHost) {
         return `<td class="cell cov-${v}" data-action="d-cell" title="${esc(`${d.name} · ${c.label}`)}"><span>${v === 'yes' ? '✓' : v === 'some' ? '~' : ''}</span></td>`;
       }).join('')}</tr>`);
     }
-    return `<header class="top">${back()}<h1>Spectrum Grid</h1>
+    return `<header class="top"><h1>Spectrum Grid</h1>
         <button class="btn ghost small" data-action="d-grid-hide" aria-pressed="${gridHidden}">${gridHidden ? '👁️ Show all' : '🙈 Quiz mode'}</button></header>
       <div class="tabs-inline wrap">${CATS.map((c) => `<button class="${c.id === cat ? 'on' : ''}" data-action="nav" data-hash="drugs/grid/${c.id}">${c.icon} ${esc(c.name)}</button>`).join('')}</div>
       <p class="muted small">✓ reliably covers · ~ variable, limited, or only in combination · blank: no. ${gridHidden ? '<b>Quiz mode:</b> answers are hidden. Guess, then tap a cell to check it.' : 'Turn on quiz mode to hide the answers and test yourself.'}</p>
@@ -781,5 +779,8 @@ export function createDrugs(host: DrugHost) {
   /** Forget in-memory state (after erasing or importing progress). */
   function reset() { drill = null; sprint = null; }
 
-  return { view, afterRender, actions, onKey, reset };
+  /** What the Trainer (trainer.ts) reuses: mastery tracking and the question generators. */
+  const api = { record, weight, stars, shaky, clueQ, mechQ, coverQ, rxItem, persist };
+
+  return { view, afterRender, actions, onKey, reset, api };
 }
