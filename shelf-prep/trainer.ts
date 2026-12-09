@@ -113,6 +113,7 @@ export function createTrainer(host: DrugHost, api: Api) {
   let run: Run | null = null;
   let match: Match | null = null;
   let mapPick: string | null = null; // zone selected in the map explorer
+  let endArmed = false; // "End" was tapped once during a drill
   let pendingScroll: 'top' | 'verdict' | null = null;
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -296,6 +297,7 @@ export function createTrainer(host: DrugHost, api: Api) {
     if (!typesOf(c).length) return host.toast('Pick at least one question type.');
     if (!pool(c, focus).length) return host.toast('No drugs match those settings.');
     if (!possibleTypes(c, focus).length) return host.toast('Those question types have nothing for the drugs you picked. Try more classes or types.');
+    endArmed = false;
     run = {
       cfg: c, label, focus, queue: [], served: new Set(), results: [], phase: 'ask', sel: new Set(), pick: null, last: null,
       combo: 0, best: 0, xp: 0, bonus: 0, endsAt: 0, done: false,
@@ -378,6 +380,7 @@ export function createTrainer(host: DrugHost, api: Api) {
       r.queue.splice(Math.min(BOUNCE_GAP, r.queue.length), 0, it);
     }
     if (!r.cfg.length && r.queue.length < ENDLESS_BUFFER) r.queue.push(...nextItems(r, ENDLESS_BUFFER));
+    endArmed = false;
     r.phase = 'ask';
     r.sel = new Set();
     r.pick = null;
@@ -537,7 +540,7 @@ export function createTrainer(host: DrugHost, api: Api) {
         <h2>Presets</h2>
         <div class="tog-wrap">${BUILT_IN.map((p, i) => `<button class="tog preset" data-action="t-preset" data-i="${i}">${esc(p.name)}</button>`).join('')}
           ${saved.map((p, i) => `<span class="tog preset mine"><button class="link" data-action="t-mine" data-i="${i}">⭐ ${esc(p.name)}</button><button class="x" data-action="t-mine-del" data-i="${i}" aria-label="Delete preset ${esc(p.name)}">×</button></span>`).join('')}</div>
-        <div class="row tight"><button class="btn ghost small" data-action="t-save">Save these settings as a preset</button></div>
+        <div class="row tight save-row"><input id="t-preset-name" class="text-in" maxlength="40" placeholder="Name these settings" aria-label="Preset name"><button class="btn ghost small" data-action="t-save">Save as preset</button></div>
       </section>
       <section class="card stack">
         <h2>Drugs</h2>
@@ -589,7 +592,7 @@ export function createTrainer(host: DrugHost, api: Api) {
         <span class="hud-chip" title="Answered">✔ ${answered}${total ? `/${total}` : ''}</span>
         ${r.cfg.exam ? '' : `<span class="hud-chip combo ${r.combo >= 3 ? 'hot' : ''}" title="Correct in a row">🔥 ${r.combo}${comboMult(r.combo) > 1 ? ` <small>×${comboMult(r.combo)}</small>` : ''}</span>`}
         ${r.cfg.timer && !reveal ? `<span class="hud-chip timer-chip" id="t-time">${Math.ceil(Math.max(0, r.endsAt - Date.now()) / 1000)}s</span>` : ''}
-        <button class="btn ghost small" data-action="t-end">${total ? 'End' : 'Finish'}</button>
+        <button class="btn ${endArmed ? 'danger' : 'ghost'} small" data-action="t-end">${!total ? 'Finish' : endArmed ? 'Tap again to end' : 'End'}</button>
       </header>
       ${total ? `<div class="shift-bar" aria-hidden="true"><span style="width:${Math.round((answered / total) * 100)}%"></span></div>` : ''}
       ${r.cfg.timer && !reveal ? `<div class="lt-bar"><span id="t-fill" style="width:100%"></span></div>` : ''}`;
@@ -782,14 +785,16 @@ export function createTrainer(host: DrugHost, api: Api) {
     't-mine-del': (el) => {
       const list = prog().presets ?? [];
       const p = list[Number(el.dataset.i)];
-      if (!p || !confirm(`Delete the preset "${p.name}"?`)) return;
+      if (!p) return;
       prog().presets = list.filter((x) => x !== p);
       api.persist();
+      host.toast(`Deleted "${p.name}".`);
       host.render();
     },
     't-save': () => {
-      const name = prompt('Name this preset', 'My drill')?.trim();
-      if (!name) return;
+      const input = document.getElementById('t-preset-name') as HTMLInputElement | null;
+      const name = input?.value.trim();
+      if (!name) { input?.focus(); return host.toast('Type a name for the preset first.'); }
       prog().presets = [...(prog().presets ?? []).filter((p) => p.name !== name), { name: name.slice(0, 40), cfg: cfg() }];
       api.persist();
       host.toast(`Saved "${name}".`);
@@ -811,7 +816,9 @@ export function createTrainer(host: DrugHost, api: Api) {
     't-end': () => {
       const r = run;
       if (!r || r.done) return;
-      if (r.cfg.length && r.results.length && !confirm('End this drill now? You\'ll see the review, without the finishing bonus.')) return;
+      // Ending a fixed-length drill early takes two taps, so a stray tap doesn't throw it away.
+      if (r.cfg.length && r.results.length && !endArmed) { endArmed = true; host.render(); return; }
+      endArmed = false;
       if (r.cfg.length) { r.done = true; r.endsAt = 0; api.persist(); pendingScroll = 'top'; host.render(); } else finish();
     },
     't-again': () => { if (run) start(run.cfg, run.label, run.focus); },

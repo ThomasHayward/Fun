@@ -68,7 +68,11 @@ export function load(): Db {
 }
 
 export function save(db: Db): void {
-  localStorage.setItem(KEY, JSON.stringify(db));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+  } catch (err) {
+    console.warn('Could not save progress', err); // e.g. private browsing or a full disk
+  }
 }
 
 export function wipe(): void {

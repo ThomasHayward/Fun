@@ -523,3 +523,6 @@ section.card { margin-top: 16px; }
   .seg button { padding: 7px 10px; }
   .tabs button { font-size: 10px; }
 }
+.save-row { align-items: center; }
+.text-in { flex: 1; min-width: 160px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 10px; font-size: 16px; }
+.text-in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
