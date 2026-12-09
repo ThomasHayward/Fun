@@ -12,6 +12,8 @@ export interface DrugHost {
   go: (hash: string) => void;
   toast: (msg: string) => void;
   rewards: Rewards;
+  /** Extra home-screen cards from the Trainer: `top` goes above the games, `more` after them. */
+  hubExtras?: () => { top: string; more: string };
 }
 
 type Scope = DrugCat | 'all';
@@ -35,14 +37,14 @@ const comboMult = (combo: number) => (combo >= 10 ? 3 : combo >= 6 ? 2 : combo >
 
 // ---------- data helpers ----------
 const DRUG_BY_ID = new Map(DRUGS.map((d) => [d.id, d]));
-const drugById = (id: string | undefined) => (id ? DRUG_BY_ID.get(id) : undefined);
-const catOf = (id: DrugCat) => CATS.find((c) => c.id === id)!;
+export const drugById = (id: string | undefined) => (id ? DRUG_BY_ID.get(id) : undefined);
+export const catOf = (id: DrugCat) => CATS.find((c) => c.id === id)!;
 const isCat = (s: string | undefined): s is DrugCat => CATS.some((c) => c.id === s);
 const inScope = (d: Drug, scope: Scope) => scope === 'all' || d.cats.includes(scope);
 const groupOf = (d: Drug) => d.mg ?? d.cls;
 
-type Cover = 'yes' | 'some' | 'no';
-function coverage(d: Drug, key: string): Cover {
+export type Cover = 'yes' | 'some' | 'no';
+export function coverage(d: Drug, key: string): Cover {
   const tokens = (d.cov ?? '').split(/\s+/);
   if (tokens.includes(key)) return 'yes';
   if (tokens.includes(`~${key}`)) return 'some';
@@ -50,15 +52,15 @@ function coverage(d: Drug, key: string): Cover {
 }
 const skips = (d: Drug, key: string) => (d.skip ?? '').split(/\s+/).includes(key);
 /** Clear yes/no coverage that's fair to drill (no "sometimes", nothing debatable). */
-const drillable = (d: Drug, key: string) => !skips(d, key) && coverage(d, key) !== 'some';
+export const drillable = (d: Drug, key: string) => !skips(d, key) && coverage(d, key) !== 'some';
 
 /** Drugs that belong in a category's coverage grid. */
-function gridDrugs(cat: DrugCat): Drug[] {
+export function gridDrugs(cat: DrugCat): Drug[] {
   return DRUGS.filter((d) => d.cats.includes(cat) && !d.noGrid && COLUMNS[cat].some((c) => coverage(d, c.key) !== 'no'));
 }
 
 // ---------- in-memory sessions ----------
-interface Item {
+export interface Item {
   kind: 'pimp' | 'rx';
   tag: string; // small label above the question
   prompt: string;
@@ -440,6 +442,7 @@ export function createDrugs(host: DrugHost) {
       ${host.rewards.hero()}
       <p class="muted small intro">${DRUGS.length} antimicrobials and ${CASES.length} clinical cases. Stars track how well you know each drug: 5 right in a row earns ★★★.</p>
       <section class="card mastery">${mastery}</section>
+      ${host.hubExtras?.().top ?? ''}
       ${scopeChips()}
       <div class="play-grid">
         <section class="card mode mode-shift">
@@ -467,6 +470,7 @@ export function createDrugs(host: DrugHost) {
           <div class="row tight"><button class="btn ghost" data-action="nav" data-hash="drugs/codex">Open Codex</button>
             <button class="btn ghost" data-action="nav" data-hash="drugs/grid/${scope === 'all' ? 'bact' : scope}">Spectrum Grid</button></div>
         </section>
+        ${host.hubExtras?.().more ?? ''}
       </div>
       ${weak.length ? `<h2>Shaky drugs <span class="muted small">missed last time</span></h2>
         <div class="weak-list">${weak.map((d) => `<button class="weak-chip" data-action="nav" data-hash="drugs/codex/${d.id}">${esc(d.name)}</button>`).join('')}</div>
@@ -775,5 +779,8 @@ export function createDrugs(host: DrugHost) {
   /** Forget in-memory state (after erasing or importing progress). */
   function reset() { drill = null; sprint = null; }
 
-  return { view, afterRender, actions, onKey, reset };
+  /** What the Trainer (trainer.ts) reuses: mastery tracking and the question generators. */
+  const api = { record, weight, stars, shaky, clueQ, mechQ, coverQ, rxItem, persist };
+
+  return { view, afterRender, actions, onKey, reset, api };
 }

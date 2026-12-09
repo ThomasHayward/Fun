@@ -2,6 +2,7 @@
 import { exportBackup, importBackup, load, save, wipe } from './store.js';
 import { createRewards } from './rewards.js';
 import { createDrugs } from './drugs.js';
+import { createTrainer } from './trainer.js';
 import { esc } from './util.js';
 
 let db = load();
@@ -17,10 +18,13 @@ function toast(msg: string) {
 }
 
 const rewards = createRewards({ db: () => db, render: () => render(), toast });
-const drugs = createDrugs({ db: () => db, render: () => render(), go: (h) => go(h), toast, rewards });
+const host = { db: () => db, render: () => render(), go: (h: string) => go(h), toast, rewards, hubExtras: () => ({ top: trainer.hubCards(), more: trainer.moreCards() }) };
+const drugs = createDrugs(host);
+const trainer = createTrainer(host, drugs.api);
 
 // ---------- routing ----------
 // #drugs | #drugs/<sprint|pimp|rx> | #drugs/codex[/<id>] | #drugs/grid/<cat> | #me
+// Trainer: #drugs/custom (settings) | #drugs/train (a drill) | #drugs/map/<bact|fungal|viral> | #drugs/match
 function route() {
   const [view = 'drugs', ...rest] = location.hash.slice(1).split('/');
   return { view, rest };
@@ -33,6 +37,8 @@ function tabFor(view: string, rest: string[]) {
   if (view === 'me') return 'me';
   if (rest[0] === 'codex') return 'drugs/codex';
   if (rest[0] === 'grid') return 'drugs/grid';
+  if (rest[0] === 'map') return 'drugs/map';
+  if (rest[0] === 'custom' || rest[0] === 'train') return 'drugs/custom';
   return 'drugs';
 }
 
@@ -48,7 +54,7 @@ function render() {
   });
   let html: string;
   try {
-    html = view === 'me' ? rewards.viewMe() : drugs.view(rest);
+    html = view === 'me' ? rewards.viewMe() : trainer.handles(rest) ? trainer.view(rest) : drugs.view(rest);
   } catch (err) {
     console.error(err);
     html = `<p>Something went wrong: ${esc(err instanceof Error ? err.message : err)}</p><button class="btn" data-action="nav" data-hash="drugs">Home</button>`;
@@ -56,7 +62,7 @@ function render() {
   $app.innerHTML = html;
   if (location.hash !== lastHash) window.scrollTo(0, 0);
   lastHash = location.hash;
-  drugs.afterRender();
+  if (trainer.handles(rest)) trainer.afterRender(); else drugs.afterRender();
   rewards.afterRender();
 }
 
@@ -70,11 +76,13 @@ const actions: Record<string, Action> = {
     wipe();
     db = load();
     drugs.reset();
+    trainer.reset();
     go('drugs');
     render();
   },
   ...rewards.actions,
   ...drugs.actions,
+  ...trainer.actions,
 };
 
 document.addEventListener('click', (e) => {
@@ -90,13 +98,14 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (rewards.onKey(e)) return;
   const { view, rest } = route();
-  if (view === 'drugs') drugs.onKey(e, rest);
+  if (view === 'drugs' && !trainer.onKey(e, rest)) drugs.onKey(e, rest);
 });
 
 document.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement | HTMLSelectElement;
   const kind = el.dataset.input;
   if (kind?.startsWith('r-')) rewards.onChange(el);
+  else if (kind?.startsWith('t-')) trainer.onChange(el);
   else if (kind === 'import-backup') {
     const file = (el as HTMLInputElement).files?.[0];
     if (!file) return;
@@ -104,6 +113,7 @@ document.addEventListener('change', async (e) => {
       db = await importBackup(file);
       save(db);
       drugs.reset();
+      trainer.reset();
       toast('Backup imported.');
       render();
     } catch (err) {

@@ -13,7 +13,21 @@ export interface DrugsProgress {
   stats: Record<string, DrugStat>; // drug id -> stat
   rxRight: string[]; // Empiric Rx cases answered right at least once
   sprintBest: number;
+  custom?: Cfg; // last Custom drill settings
+  presets?: Preset[]; // Custom drill presets the user saved
+  matchBest?: number; // fastest clean Tox Match run, in seconds
 }
+
+/** Custom drill settings (see trainer.ts). */
+export interface Cfg {
+  off: string[]; // drug classes left out
+  types: string[]; // question types (QType ids)
+  length: number; // questions per drill, 0 = endless
+  timer: number; // seconds per question, 0 = untimed
+  exam: boolean; // true = review at the end, false = explain after each question
+  weak: boolean; // only drugs you're weak on
+}
+export interface Preset { name: string; cfg: Cfg }
 
 export interface Game {
   xp: number;
