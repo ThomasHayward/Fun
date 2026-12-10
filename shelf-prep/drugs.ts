@@ -692,7 +692,8 @@ export function createDrugs(host: DrugHost) {
       }).join('')}</tr>`);
     }
     return `<header class="top"><h1>Spectrum Grid</h1>
-        <button class="btn ghost small" data-action="d-grid-hide" aria-pressed="${gridHidden}">${gridHidden ? '👁️ Show all' : '🙈 Quiz mode'}</button></header>
+        <span class="row tight"><button class="btn ghost small" data-action="nav" data-hash="drugs/fill/${cat}">✏️ Fill it in</button>
+        <button class="btn ghost small" data-action="d-grid-hide" aria-pressed="${gridHidden}">${gridHidden ? '👁️ Show all' : '🙈 Quiz mode'}</button></span></header>
       <div class="tabs-inline wrap">${CATS.map((c) => `<button class="${c.id === cat ? 'on' : ''}" data-action="nav" data-hash="drugs/grid/${c.id}">${c.icon} ${esc(c.name)}</button>`).join('')}</div>
       <p class="muted small">✓ reliably covers · ~ variable, limited, or only in combination · blank: no. ${gridHidden ? '<b>Quiz mode:</b> answers are hidden. Guess, then tap a cell to check it.' : 'Turn on quiz mode to hide the answers and test yourself.'}</p>
       <div class="grid-wrap"><table class="spectrum ${gridHidden ? 'hidden-mode' : ''}">

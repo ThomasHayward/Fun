@@ -97,7 +97,7 @@ const MATCH_PAIRS = 5;
 const MATCH_ROUNDS = 3;
 const comboMult = (combo: number) => (combo >= 10 ? 3 : combo >= 6 ? 2 : combo >= 3 ? 1.5 : 1);
 
-type Api = {
+export type Api = {
   record: (drugId: string | undefined, ok: boolean) => void;
   weight: (id: string) => number;
   stars: (id: string) => number;

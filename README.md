@@ -39,15 +39,17 @@ Learn the antimicrobials (antibacterials, antifungals, antivirals, and antiparas
   - Pick drug classes, any of 10 question types, the length (10, 20, 40, or endless), a timer per question, and tutor mode (explain after each) or exam mode (review at the end). Settings are remembered, and you can save them as presets.
   - Question types: name that drug, mechanism, where it acts (tap a cell diagram), which one covers, select all that cover, build a drug's spectrum, toxicity → drug, drug → toxicity, empiric cases, and write the orders.
   - The report shows your score by question type, every miss with its answer, and a button to drill just the drugs you missed.
-- **Map** (Mechanism Map): bacterial, fungal, and viral targets drawn as a diagram. Tap a target to see every drug that hits it, or quiz yourself by tapping where a drug acts.
+- **Patient** (patient simulator): a patient in the middle of the screen. Pick the infection and organism (or a mystery bug that cultures reveal on Day 2), set age, severity, kidney and liver function, and QTc with sliders, and toggle a penicillin allergy, pregnancy, an SSRI, warfarin, G6PD deficiency, or myasthenia. Give drugs (and drainage or dexamethasone) from the cabinet, then watch minutes to two weeks play out: vitals, labs, the infected organ, and reactions such as anaphylaxis, kidney injury, a long QT, or serotonin syndrome. Change the orders whenever you pause, scrub back in time, and get a debrief of what worked and why. A simplified, deterministic teaching model; 15 ready-made patients.
+- **Hospital course**: 10 patients followed day by day. Cultures and susceptibilities come back, and you narrow, switch, add, or stop.
+- **Map** (Mechanism Map, from the Play screen): bacterial, fungal, and viral targets drawn as a diagram. Tap a target to see every drug that hits it, or quiz yourself by tapping where a drug acts.
 - **Write the orders**: 30 ward and clinic scenarios where you tap drugs onto an order sheet to build the full regimen.
 - **Tox Match**: pair 5 drugs with their signature toxicities, 3 boards against the clock.
 - **Codex**: a card for every drug (mechanism, spectrum, uses, toxicities, pearls, buzzwords) with mastery stars (5 right in a row earns ★★★) and a "Quiz me" button.
-- **Grid**: a coverage heatmap per drug class, with a quiz mode that hides the answers until you tap.
+- **Grid**: a coverage heatmap per drug class, with a quiz mode that hides the answers until you tap, and **Fill the grid**: get 5 drugs and a blank grid, mark what each covers, and check it.
 - **Me**: XP ranks from MS3 to Antimicrobial Legend, 12 badges, a daily streak and answer goal, sound effects, and backup export/import.
 
 ### Content
-`shelf-prep/abx.ts` holds 75 antimicrobials (or drug groups) with coverage, and 65 empiric-therapy cases. `shelf-prep/trainer-data.ts` holds where each drug acts, 38 signature toxicities, and 30 regimens. Questions are generated from this data, so anything you add shows up in every game. [`CLAUDE.md`](CLAUDE.md) explains how to add content; ask Claude to "add a regimen for..." or "add a toxicity for...", then run `npm run check`.
+`shelf-prep/abx.ts` holds 75 antimicrobials (or drug groups) with coverage, and 65 empiric-therapy cases. `shelf-prep/trainer-data.ts` holds where each drug acts, 38 signature toxicities, and 30 regimens. `shelf-prep/course-data.ts` holds the hospital courses, and `shelf-prep/sim-data.ts` the simulator's infections, organisms, and patients. Questions are generated from this data, so anything you add shows up in every game. [`CLAUDE.md`](CLAUDE.md) explains how to add content; ask Claude to "add a regimen for..." or "add a toxicity for...", then run `npm run check`.
 - **Accuracy:** the content was written by an AI for study and can contain mistakes. Check anything surprising against a vetted resource.
 - **Not for prescribing:** it leaves out doses, and local resistance patterns vary.
 

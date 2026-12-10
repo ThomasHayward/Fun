@@ -3,6 +3,8 @@ import { exportBackup, importBackup, load, save, wipe } from './store.js';
 import { createRewards } from './rewards.js';
 import { createDrugs } from './drugs.js';
 import { createTrainer } from './trainer.js';
+import { createStudy } from './study.js';
+import { createSim } from './sim.js';
 import { esc } from './util.js';
 
 let db = load();
@@ -18,13 +20,19 @@ function toast(msg: string) {
 }
 
 const rewards = createRewards({ db: () => db, render: () => render(), toast });
-const host = { db: () => db, render: () => render(), go: (h: string) => go(h), toast, rewards, hubExtras: () => ({ top: trainer.hubCards(), more: trainer.moreCards() }) };
+const host = { db: () => db, render: () => render(), go: (h: string) => go(h), toast, rewards, hubExtras: () => ({ top: sim.cards() + trainer.hubCards(), more: study.cards() + trainer.moreCards() }) };
 const drugs = createDrugs(host);
 const trainer = createTrainer(host, drugs.api);
+const study = createStudy(host, drugs.api);
+const sim = createSim(host, drugs.api);
+/** Feature modules that own some #drugs/... routes, checked in order before the core drugs views. */
+const modules = [trainer, study, sim];
+const ownerOf = (rest: string[]) => modules.find((m) => m.handles(rest));
 
 // ---------- routing ----------
 // #drugs | #drugs/<sprint|pimp|rx> | #drugs/codex[/<id>] | #drugs/grid/<cat> | #me
 // Trainer: #drugs/custom (settings) | #drugs/train (a drill) | #drugs/map/<bact|fungal|viral> | #drugs/match
+// Study: #drugs/fill/<cat> (fill the grid) | #drugs/course[/<id>] (hospital course) · Sim: #drugs/sim
 function route() {
   const [view = 'drugs', ...rest] = location.hash.slice(1).split('/');
   return { view, rest };
@@ -36,8 +44,8 @@ window.addEventListener('hashchange', render);
 function tabFor(view: string, rest: string[]) {
   if (view === 'me') return 'me';
   if (rest[0] === 'codex') return 'drugs/codex';
-  if (rest[0] === 'grid') return 'drugs/grid';
-  if (rest[0] === 'map') return 'drugs/map';
+  if (rest[0] === 'grid' || rest[0] === 'fill') return 'drugs/grid';
+  if (rest[0] === 'sim') return 'drugs/sim';
   if (rest[0] === 'custom' || rest[0] === 'train') return 'drugs/custom';
   return 'drugs';
 }
@@ -54,7 +62,8 @@ function render() {
   });
   let html: string;
   try {
-    html = view === 'me' ? rewards.viewMe() : trainer.handles(rest) ? trainer.view(rest) : drugs.view(rest);
+    const owner = ownerOf(rest);
+    html = view === 'me' ? rewards.viewMe() : owner ? owner.view(rest) : drugs.view(rest);
   } catch (err) {
     console.error(err);
     html = `<p>Something went wrong: ${esc(err instanceof Error ? err.message : err)}</p><button class="btn" data-action="nav" data-hash="drugs">Home</button>`;
@@ -62,7 +71,9 @@ function render() {
   $app.innerHTML = html;
   if (location.hash !== lastHash) window.scrollTo(0, 0);
   lastHash = location.hash;
-  if (trainer.handles(rest)) trainer.afterRender(); else drugs.afterRender();
+  const owner = view === 'drugs' ? ownerOf(rest) : undefined;
+  if (owner) owner.afterRender(); else drugs.afterRender();
+  if (owner !== sim) sim.afterRender(); // stops the simulator clock when you leave it
   rewards.afterRender();
 }
 
@@ -76,13 +87,15 @@ const actions: Record<string, Action> = {
     wipe();
     db = load();
     drugs.reset();
-    trainer.reset();
+    modules.forEach((m) => m.reset());
     go('drugs');
     render();
   },
   ...rewards.actions,
   ...drugs.actions,
   ...trainer.actions,
+  ...study.actions,
+  ...sim.actions,
 };
 
 document.addEventListener('click', (e) => {
@@ -98,7 +111,7 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (rewards.onKey(e)) return;
   const { view, rest } = route();
-  if (view === 'drugs' && !trainer.onKey(e, rest)) drugs.onKey(e, rest);
+  if (view === 'drugs' && !modules.some((m) => m.onKey(e, rest))) drugs.onKey(e, rest);
 });
 
 document.addEventListener('change', async (e) => {
@@ -106,6 +119,8 @@ document.addEventListener('change', async (e) => {
   const kind = el.dataset.input;
   if (kind?.startsWith('r-')) rewards.onChange(el);
   else if (kind?.startsWith('t-')) trainer.onChange(el);
+  else if (kind?.startsWith('s-sim-')) sim.onChange(el);
+  else if (kind?.startsWith('s-')) study.onChange(el);
   else if (kind === 'import-backup') {
     const file = (el as HTMLInputElement).files?.[0];
     if (!file) return;
@@ -113,13 +128,18 @@ document.addEventListener('change', async (e) => {
       db = await importBackup(file);
       save(db);
       drugs.reset();
-      trainer.reset();
+      modules.forEach((m) => m.reset());
       toast('Backup imported.');
       render();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err));
     }
   }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.dataset?.input?.startsWith('s-sim-')) sim.onInput(el);
 });
 
 // ---------- start ----------

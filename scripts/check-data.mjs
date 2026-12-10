@@ -4,6 +4,8 @@
 const dir = new URL('../dist/shelf-prep/', import.meta.url);
 const { DRUGS, CASES, CATS, COLUMNS } = await import(new URL('abx.js', dir));
 const { MAPS, SITES, TOX, REGIMENS } = await import(new URL('trainer-data.js', dir));
+const { COURSES } = await import(new URL('course-data.js', dir));
+const SIM = await import(new URL('sim-data.js', dir));
 
 const problems = [];
 const bad = (msg) => problems.push(msg);
@@ -63,8 +65,56 @@ for (const r of REGIMENS) {
   if (r.drug) known(r.drug, `regimen ${r.id}`);
 }
 
+const courseIds = new Set();
+for (const c of COURSES) {
+  if (courseIds.has(c.id)) bad(`Course id "${c.id}" is used twice.`);
+  courseIds.add(c.id);
+  known(c.drug, `course ${c.id}`);
+  for (const d of c.drugs) known(d, `course ${c.id}`);
+  if (!c.steps.length) bad(`Course ${c.id}: needs at least one step.`);
+  c.steps.forEach((st, i) => {
+    const where = `Course ${c.id}, step ${i + 1} (${st.day})`;
+    if (new Set(st.palette).size !== st.palette.length) bad(`${where}: repeated palette entry.`);
+    if (!st.accept.length) bad(`${where}: needs at least one accepted answer.`);
+    for (const a of st.accept) {
+      if (!a.length) bad(`${where}: an accepted answer is empty.`);
+      for (const x of a) if (!st.palette.includes(x)) bad(`${where}: accepted "${x}" isn't on the palette (check spelling).`);
+    }
+    if (st.palette.length - new Set(st.accept.flat()).size < 2) bad(`${where}: add at least 2 wrong options to the palette.`);
+  });
+}
+
+// patient simulator
+const colKeys = new Set(Object.values(COLUMNS).flat().map((c) => c.key));
+const orgIds = new Set();
+for (const o of SIM.ORGS) {
+  if (orgIds.has(o.id)) bad(`Simulator organism "${o.id}" is used twice.`);
+  orgIds.add(o.id);
+  if (!o.need?.length && !o.drugs?.length) bad(`Simulator organism ${o.id}: give it "need" (coverage columns) or "drugs".`);
+  for (const k of o.need ?? []) if (!colKeys.has(k)) bad(`Simulator organism ${o.id}: unknown coverage column "${k}".`);
+  for (const d of [...(o.drugs ?? []), ...(o.partial ?? []), ...(o.full ?? []), ...(o.bestCombo ?? []), ...Object.keys(o.weaker ?? {})]) known(d, `simulator organism ${o.id}`);
+  for (const f of ['clue', 'result', 'firstLine']) if (!o[f]) bad(`Simulator organism ${o.id}: needs "${f}".`);
+}
+const siteIds = new Set(SIM.SITES.map((x) => x.id));
+for (const st of SIM.SITES) {
+  if (!st.orgs.length) bad(`Simulator site ${st.id}: needs at least one organism.`);
+  for (const o of st.orgs) if (!orgIds.has(o)) bad(`Simulator site ${st.id}: unknown organism "${o}".`);
+  if ((st.sourceNeeded || st.abscessOption) && !st.source) bad(`Simulator site ${st.id}: needs a "source" procedure name.`);
+}
+for (const p of SIM.PENETRATION) {
+  for (const d of p.drugs) known(d, 'simulator PENETRATION');
+  for (const x of [...(p.sites ?? []), ...(p.notSites ?? [])]) if (!siteIds.has(x)) bad(`Simulator PENETRATION: unknown site "${x}".`);
+}
+for (const list of ['PENICILLINS', 'CEPHALOSPORINS', 'WARFARIN_UP', 'MYASTHENIA', 'HEPATOTOXIC_TB', 'CDIFF_RISK']) for (const d of SIM[list]) known(d, `simulator ${list}`);
+for (const d of Object.keys(SIM.AVOID_PREGNANCY)) known(d, 'simulator AVOID_PREGNANCY');
+for (const p of SIM.PRESETS) {
+  const st = SIM.SITES.find((x) => x.id === p.site);
+  if (!st) bad(`Simulator patient "${p.name}": unknown site "${p.site}".`);
+  else if (!st.orgs.includes(p.org)) bad(`Simulator patient "${p.name}": ${p.org} isn't one of ${p.site}'s organisms.`);
+}
+
 if (problems.length) {
   console.error(`Found ${problems.length} problem(s) in the study content:\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`Content OK: ${DRUGS.length} drugs, ${CASES.length} cases, ${REGIMENS.length} regimens, ${TOX.length} toxicities, ${Object.keys(SITES).length} map sites.`);
+console.log(`Content OK: ${DRUGS.length} drugs, ${CASES.length} cases, ${REGIMENS.length} regimens, ${TOX.length} toxicities, ${Object.keys(SITES).length} map sites, ${COURSES.length} hospital courses, ${SIM.ORGS.length} simulator organisms, ${SIM.PRESETS.length} simulator patients.`);
