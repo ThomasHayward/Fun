@@ -5,13 +5,17 @@
 //   g  how fast the infection grows (severity, age; halved after source control)
 //   E  how well the current drugs work (0–1): coverage grid × penetration × the bug's own rules
 //
+// A second track, drug harm H (0–1), rises with every drug past what the infection needs
+// (more than 4 at once, or two of the same family) and with each reaction, and falls once
+// the extra drugs stop. How sick the patient looks combines both: 1 − (1 − B)(1 − H).
+//
 // Everything is deterministic: the same patient and orders always give the same course, so
 // changing one thing shows its effect. Adverse events come from risk factors, not dice.
 import { CATS, COLUMNS, DRUGS, type Drug } from './abx.js';
 import { coverage, drugById, type DrugHost } from './drugs.js';
 import { TOX } from './trainer-data.js';
 import {
-  AVOID_PREGNANCY, CDIFF_RISK, CEPHALOSPORINS, HEPATOTOXIC_TB, MYASTHENIA, ORGS, PENETRATION, PENICILLINS, PRESETS, SITES, WARFARIN_UP,
+  AVOID_PREGNANCY, AZOLES, BETA_LACTAMS, CDIFF_RISK, CEPHALOSPORINS, HEPATOTOXIC, HEPATOTOXIC_TB, MYASTHENIA, ORGS, PENETRATION, PENICILLINS, PRESETS, SITES, WARFARIN_UP,
   type Organ, type SimOrg, type SimPreset, type SimSite,
 } from './sim-data.js';
 import type { Api } from './trainer.js';
@@ -26,8 +30,8 @@ export interface Cond {
 interface Seg { t: number; drugs: string[] }
 export interface Plan { segs: Seg[]; sourceAt: number | null; dexAt: number | null }
 interface Ev { id: string; t: number; icon: string; title: string; text: string; kind: 'bad' | 'info' | 'good'; pause: boolean; drug?: string; until?: number }
-type EndKind = 'cured' | 'died' | 'better' | 'worse';
-interface Course { B: Float32Array; events: Ev[]; endT: number; end: EndKind; stopped: Record<string, number>; akiAt: number | null; firstEffective: number | null }
+type EndKind = 'cured' | 'died' | 'better' | 'worse' | 'harmed';
+interface Course { B: Float32Array; H: Float32Array; maxExtra: number; events: Ev[]; endT: number; end: EndKind; stopped: Record<string, number>; akiAt: number | null; firstEffective: number | null }
 interface Sim {
   cond: Cond; org: string; plan: Plan; course: Course;
   now: number; view: number; started: boolean; playing: boolean; speed: number; done: boolean; scored: boolean; gain: number;
@@ -43,6 +47,30 @@ const B0_SEV = [0, 0.35, 0.5, 0.65, 0.8];
 const SEV_NAME = ['', 'Mild', 'Moderate', 'Sepsis', 'Septic shock'];
 const LIVER_NAME = ['Normal', 'Mild liver disease', 'Cirrhosis'];
 const QT_DRUGS = new Set((() => { const t = TOX.find((x) => x.id === 'qt'); return t ? [...t.drugs, ...(t.also ?? [])] : []; })());
+// drug harm: how fast it builds per extra drug, how fast it fades, and the jump each reaction adds
+const H_PER_EXTRA = 0.003;
+const H_FADE = 0.02;
+const H_BUMP: Record<string, number> = { anaph: 0.25, aki: 0.15, qt: 0.2, serotonin: 0.2, g6pd: 0.15, mg: 0.2, hep: 0.15, cdiff: 0.15, 'cefep-neuro': 0.1, 'drug-fever': 0.1, k: 0.05, plt: 0.05 };
+const bumpOf = (id: string) => H_BUMP[id] ?? H_BUMP[id.split('-')[0]] ?? 0;
+const ALL_KEYS = Object.values(COLUMNS).flat().map((c) => c.key);
+/** Drugs in one family that cover nothing the others in that family don't (ampicillin with ceftriaxone adds Listeria, so it counts as useful). */
+export function redundant(ids: string[], family: string[]) {
+  const ds = ids.filter((d) => family.includes(d)).map((id) => drugById(id)).filter((d): d is Drug => !!d);
+  const covers = (d: Drug) => ALL_KEYS.filter((k) => coverage(d, k) === 'yes');
+  ds.sort((a, b) => covers(b).length - covers(a).length);
+  const have = new Set<string>();
+  const extra: string[] = [];
+  for (const d of ds) {
+    const add = covers(d).filter((k) => !have.has(k));
+    if (have.size && !add.length) extra.push(d.id);
+    for (const k of add) have.add(k);
+  }
+  return extra;
+}
+/** Drugs past what any infection needs: more than 4 at once (TB needs 4), plus each beta-lactam or azole that adds nothing to the others. */
+export function extraDrugs(ids: string[], minActive = 0) {
+  return Math.max(0, ids.length - Math.max(4, minActive)) + redundant(ids, BETA_LACTAMS).length + redundant(ids, AZOLES).length;
+}
 const G6PD = new Set((() => { const t = TOX.find((x) => x.id === 'g6pd'); return t ? [...t.drugs, ...(t.also ?? [])] : []; })());
 
 const siteById = (id: string) => SITES.find((s) => s.id === id) ?? SITES[0];
@@ -173,6 +201,8 @@ export function simulate(cond: Cond, orgId: string, plan: Plan): Course {
     `The QTc is now over 500 with runs of torsades. ${act.flat().filter((d) => QT_DRUGS.has(d)).map(nameOf).filter((x, i, a) => a.indexOf(x) === i).join(', ')} prolong the QT, and they started at ${cond.qtc}.`);
   else if (cond.qtc >= 450) rule('qt', cross((i) => act[i].filter((d) => QT_DRUGS.has(d)).length >= 2, 24), '📈', 'QTc over 500',
     'Two QT-prolonging drugs together on a borderline QTc pushed it over 500.');
+  else rule('qt', cross((i) => act[i].filter((d) => QT_DRUGS.has(d)).length >= 3, 24), '📈', 'QTc over 500',
+    `Three or more QT-prolonging drugs at once pushed a normal QTc over 500. ${act.flat().filter((d) => QT_DRUGS.has(d)).map(nameOf).filter((x, i, a) => a.indexOf(x) === i).join(', ')} all lengthen it.`);
   if (cond.ssri) rule('serotonin', cross((i) => on(i, ['linez']), 8), '🥵', 'Serotonin syndrome',
     'Agitation, tremor, fever, and clonus. Linezolid is a weak MAO inhibitor and adds to the SSRI.', 'linez');
   if (cond.warfarin) {
@@ -200,13 +230,18 @@ export function simulate(cond: Cond, orgId: string, plan: Plan): Course {
       'Transaminases are 6 times normal. Isoniazid, rifampin, and pyrazinamide are all hepatotoxic, more so with existing liver disease.');
     rule('hep-vori', cross((i) => on(i, ['vori']), 72), '🟡', 'Liver tests rising', 'Voriconazole raises liver enzymes, especially with liver disease; levels should be checked.', 'vori');
   }
+  rule('hep-many', cross((i) => act[i].filter((d) => AZOLES.includes(d)).length >= 2, 48) ?? cross((i) => act[i].filter((d) => HEPATOTOXIC.includes(d)).length >= 3, 72),
+    '🟡', 'Liver tests rising', 'Transaminases are 5 times normal. Azoles and several other drugs here are each hard on the liver, and two azoles together add toxicity with no extra antifungal effect.');
+  rule('drug-fever', cross((i) => act[i].length >= 6, 72), '🌡️', 'Drug fever and rash',
+    'A new fever, a spreading rash, and eosinophils on the blood count while the infection is under control. Every added drug adds a chance of drug fever or DRESS.');
   rule('k', cross((i) => on(i, ['ampho']), 72), '⚡', 'Potassium 2.8', 'Amphotericin wastes potassium and magnesium through the kidney.', 'ampho');
   rule('oto', cross((i) => on(i, ['amino']), 168), '👂', 'Ringing ears and unsteadiness', 'Aminoglycoside ototoxicity can be permanent.', 'amino');
   rule('plt', cross((i) => on(i, ['linez']), 240), '🩸', 'Platelets 60,000', 'Linezolid suppresses the marrow after about two weeks.', 'linez');
   if (cond.age >= 60) rule('tendon', cross((i) => on(i, ['cipro', 'levo', 'moxi']), 120), '🦵', 'Achilles pain',
     'Fluoroquinolones cause tendinopathy and rupture, most often over 60 or with steroids.');
-  if (org.id !== 'cdiff' && cond.age >= 65) {
-    const t = cross((i) => on(i, ['clinda']), 72) ?? cross((i) => on(i, CDIFF_RISK), 120);
+  if (org.id !== 'cdiff') {
+    const old = cond.age >= 65;
+    const t = cross((i) => on(i, ['clinda']), old ? 72 : 120) ?? (old ? cross((i) => on(i, CDIFF_RISK), 120) : null) ?? cross((i) => act[i].filter((d) => CDIFF_RISK.includes(d) || d === 'clinda').length >= 3, 72);
     rule('cdiff', t === null ? null : t + 24, '🚽', 'New C. difficile diarrhea',
       'Six watery stools and a positive toxin test. Broad antibiotics (clindamycin most of all) wipe out the gut flora that keeps C. difficile in check.');
   }
@@ -217,6 +252,11 @@ export function simulate(cond: Cond, orgId: string, plan: Plan): Course {
 
   // burden
   const B = new Float32Array(N + 1);
+  const H = new Float32Array(N + 1);
+  let h = 0;
+  let maxExtra = 0;
+  let cleared = false;
+  const bumps = events.map((e) => ({ t: e.t, v: bumpOf(e.id) })).filter((x) => x.v > 0);
   const lethal = site.lethal || cond.sev >= 3;
   const needSource = !!site.sourceNeeded || (!!site.abscessOption && cond.abscess);
   let g = G_SEV[cond.sev] * (cond.age >= 75 ? 1.15 : 1);
@@ -249,17 +289,34 @@ export function simulate(cond: Cond, orgId: string, plan: Plan): Course {
     if (needSource && site.drainCures && plan.sourceAt !== null && t >= plan.sourceAt) E = Math.max(E, 0.6);
     if (org.immune) E = Math.max(E, org.immune);
     if (E >= 0.75 && firstEffective === null) firstEffective = t;
-    if (end) { B[i] = b; continue; }
+    if (end) { B[i] = b; H[i] = h; continue; }
     B[i] = b;
-    b *= Math.exp((g * (1 - E) - k * E * E) * STEP);
+    H[i] = h;
+    const extra = extraDrugs(act[i], org.minActive);
+    maxExtra = Math.max(maxExtra, extra);
+    h += (H_PER_EXTRA * extra * (1 - h) - H_FADE * h) * STEP;
+    for (const x of bumps) if (x.t > t - 1e-9 && x.t < t + STEP - 1e-9) h += x.v;
+    h = clamp(h, 0, 0.95);
+    b = cleared ? b * Math.exp(-0.05 * STEP) : b * Math.exp((g * (1 - E) - k * E * E) * STEP);
     b = Math.min(b, lethal ? 1.05 : 0.9);
-    crit = b >= 1 ? crit + STEP : 0;
+    const sick = 1 - (1 - b) * (1 - h);
+    crit = b >= 1 || sick >= 0.98 ? crit + STEP : 0;
     if (lethal && crit >= (cond.sev >= 3 ? 12 : 24)) { end = 'died'; endT = t + STEP; }
-    else if (!org.slow && b < 0.04) { end = 'cured'; endT = t + STEP; }
+    else if (!org.slow && b < 0.04 && !cleared) {
+      if (h < 0.15) { end = 'cured'; endT = t + STEP; }
+      else {
+        cleared = true;
+        add({ id: 'cleared', t: t + STEP, icon: '🦠', title: 'Infection gone, side effects remain', kind: 'info', pause: true,
+          text: 'The infection has cleared, but they are still sick from the drugs. Stopping the ones that aren\'t needed lets them recover.' });
+      }
+    } else if (cleared && h < 0.15) { end = 'cured'; endT = t + STEP; }
   }
-  if (!end) end = org.slow ? (b < B0_SEV[cond.sev] * 0.6 ? 'better' : 'worse') : b < 0.15 ? 'better' : 'worse';
+  if (!end) {
+    end = org.slow ? (b < B0_SEV[cond.sev] * 0.6 ? 'better' : 'worse') : b < 0.15 ? 'better' : 'worse';
+    if (end === 'better' && h >= 0.35) end = 'harmed';
+  }
   const kept = events.filter((e) => e.t <= endT + 1e-9).sort((a, b2) => a.t - b2.t);
-  return { B, events: kept, endT, end, stopped, akiAt, firstEffective };
+  return { B, H, maxExtra, events: kept, endT, end, stopped, akiAt, firstEffective };
 }
 
 // ---------- vitals ----------
@@ -268,7 +325,9 @@ interface Vitals { temp: number; hr: number; sbp: number; dbp: number; rr: numbe
 function vitals(s: Sim, t: number): Vitals {
   const c = s.course;
   const i = clamp(Math.round(t / STEP), 0, N);
-  const b = c.B[i];
+  const inf = c.B[i];
+  const harm = c.H[i];
+  const b = 1 - (1 - inf) * (1 - harm); // how sick they look, from the infection and the drugs together
   const site = siteById(s.cond.site);
   const dead = s.done && c.end === 'died' && t >= c.endT - 1e-6;
   const anaph = c.events.find((e) => e.id.startsWith('anaph') && t >= e.t && t < (e.until ?? e.t));
@@ -276,28 +335,31 @@ function vitals(s: Sim, t: number): Vitals {
   const wob = Math.sin(t * 1.7) * 0.15;
   const crcl = c.akiAt !== null && t >= c.akiAt ? Math.max(5, s.cond.crcl / 2) : s.cond.crcl;
   const cr = clamp(((140 - s.cond.age) * 70) / (72 * crcl), 0.5, 12);
-  let temp = 36.8 + 2.6 * b + wob + (active('serotonin') ? 0.8 : 0);
+  const fever = c.events.find((e) => e.id === 'drug-fever' && t >= e.t && t < e.t + 72);
+  let temp = 36.8 + 2.6 * b + wob + (active('serotonin') ? 0.8 : 0) + (fever ? 1 : 0);
   let hr = 72 + 65 * b + (anaph ? 40 : 0) + (active('serotonin') ? 15 : 0);
   let sbp = 124 - 60 * Math.max(0, b - 0.45) / 0.55;
   if (anaph) sbp = 72;
   const rr = 14 + 16 * b + (anaph ? 8 : 0);
-  let spo2 = site.organ === 'lungs' ? 98 - 14 * b : 98 - 3 * b;
+  let spo2 = site.organ === 'lungs' ? 98 - 14 * inf - 3 * harm : 98 - 3 * b;
   if (anaph) spo2 -= 6;
-  let mental = site.organ === 'brain' ? (b > 0.75 ? 'Obtunded' : b > 0.4 ? 'Confused' : 'Alert') : b > 0.85 ? 'Drowsy' : 'Alert';
+  let mental = site.organ === 'brain' ? (inf > 0.75 ? 'Obtunded' : inf > 0.4 ? 'Confused' : 'Alert') : b > 0.85 ? 'Drowsy' : 'Alert';
   if (active('cefep-neuro') && t < (c.events.find((e) => e.id === 'cefep-neuro')!.t + 48)) mental = 'Myoclonus';
   if (active('serotonin')) mental = 'Agitated';
   let extra = '';
-  if (site.id === 'malaria') extra = `Parasitemia ${(8 * b).toFixed(1)}%`;
-  else if (site.id === 'cdiff') extra = `${Math.round(12 * b)} stools/day`;
-  else if (site.organ === 'kidney' || site.organ === 'bladder') extra = b > 0.2 ? 'Pyuria' : 'Clear urine';
-  else if (site.organ === 'brain') extra = b > 0.3 ? 'Stiff neck' : 'Neck supple';
-  else if (site.organ === 'skin') extra = `Redness ${Math.round(4 + 22 * b)} cm`;
+  if (site.id === 'malaria') extra = `Parasitemia ${(8 * inf).toFixed(1)}%`;
+  else if (site.id === 'cdiff') extra = `${Math.round(12 * inf)} stools/day`;
+  else if (site.organ === 'kidney' || site.organ === 'bladder') extra = inf > 0.2 ? 'Pyuria' : 'Clear urine';
+  else if (site.organ === 'brain') extra = inf > 0.3 ? 'Stiff neck' : 'Neck supple';
+  else if (site.organ === 'skin') extra = `Redness ${Math.round(4 + 22 * inf)} cm`;
+  if (harm >= 0.25) extra = extra ? `${extra} · drug side effects` : 'Drug side effects';
   if (dead) { temp = 35; hr = 0; sbp = 0; spo2 = 0; mental = '—'; }
-  const status = dead ? 'Died' : anaph ? 'Anaphylaxis' : b >= 0.9 ? 'Critical' : b >= 0.6 ? 'Very sick' : b >= 0.35 ? 'Unwell' : b >= 0.12 ? 'Improving' : 'Feeling well';
+  const fromDrugs = harm > inf && b >= 0.35 ? ' from the drugs' : '';
+  const status = dead ? 'Died' : anaph ? 'Anaphylaxis' : b >= 0.9 ? `Critical${fromDrugs}` : b >= 0.6 ? `Very sick${fromDrugs}` : b >= 0.35 ? `Unwell${fromDrugs}` : b >= 0.12 ? 'Improving' : 'Feeling well';
   const tone = dead || anaph || b >= 0.6 ? 'bad' : b >= 0.3 ? 'mid' : 'ok';
   return {
     temp, hr: Math.round(hr), sbp: Math.round(sbp), dbp: Math.round(sbp * 0.6), rr: Math.round(rr), spo2: Math.round(clamp(spo2, 0, 100)), mental,
-    wbc: 6 + 16 * b, lactate: 1 + 6 * Math.max(0, b - 0.5), cr, extra, status, tone,
+    wbc: 6 + 16 * inf + 3 * harm, lactate: 1 + 6 * Math.max(0, b - 0.5), cr, extra, status, tone,
   };
 }
 
@@ -317,7 +379,9 @@ const ORGAN_SHAPES: Record<Organ, string> = {
 function patientSvg(s: Sim, t: number, v: Vitals) {
   const c = s.course;
   const site = siteById(s.cond.site);
-  const b = c.B[clamp(Math.round(t / STEP), 0, N)];
+  const j = clamp(Math.round(t / STEP), 0, N);
+  const inf = c.B[j];
+  const b = 1 - (1 - inf) * (1 - c.H[j]);
   const dead = v.status === 'Died';
   const hives = c.events.some((e) => (e.id.startsWith('anaph') && t >= e.t && t < (e.until ?? e.t)) || (e.id.startsWith('rash') && t >= e.t && t < e.t + 48));
   const jaundice = c.events.some((e) => (e.id === 'g6pd' || e.id.startsWith('hep')) && t >= e.t);
@@ -326,8 +390,8 @@ function patientSvg(s: Sim, t: number, v: Vitals) {
   const eyes = dead || b > 0.9 ? '<path d="M85 48h9M106 48h9" class="pt-line"/>' : '<circle cx="90" cy="47" r="2.6" class="pt-eye"/><circle cx="110" cy="47" r="2.6" class="pt-eye"/>';
   const organs = (Object.keys(ORGAN_SHAPES) as Organ[]).map((o) => {
     const hot = o === site.organ || (site.organ === 'heart' && o === 'blood');
-    const a = hot && !dead ? 0.18 + 0.75 * b : 0;
-    return `<g class="organ ${hot ? 'hot' : ''} ${hot && b > 0.55 && !dead ? 'glow' : ''}" style="--a:${a.toFixed(2)}">${ORGAN_SHAPES[o]}</g>`;
+    const a = hot && !dead ? 0.18 + 0.75 * inf : 0;
+    return `<g class="organ ${hot ? 'hot' : ''} ${hot && inf > 0.55 && !dead ? 'glow' : ''}" style="--a:${a.toFixed(2)}">${ORGAN_SHAPES[o]}</g>`;
   }).join('');
   const giving = s.course.events && s.plan.segs.length ? currentDrugs(s, t) : [];
   const bags = giving.slice(0, 4).map((id, i) => `<g><rect x="${176 + (i % 2) * 22}" y="${34 + Math.floor(i / 2) * 40}" width="18" height="28" rx="4" class="iv-bag"/><text x="${185 + (i % 2) * 22}" y="${52 + Math.floor(i / 2) * 40}" class="iv-txt">${i + 1}</text></g>`).join('');
@@ -456,12 +520,12 @@ export function createSim(host: DrugHost, api: Api) {
     s.scored = true;
     const c = s.course;
     const harmful = c.events.filter((e) => e.kind === 'bad' && e.drug);
-    const gain = c.end === 'cured' ? 25 : c.end === 'better' ? 20 : 5;
+    const gain = c.end === 'cured' ? 25 : c.end === 'better' ? 20 : c.end === 'harmed' ? 10 : 5;
     const bonus = (c.end === 'cured' || c.end === 'better') && !harmful.length ? 10 : 0;
     s.gain = gain + bonus;
     host.rewards.addXp(s.gain);
     host.rewards.studied();
-    host.rewards.sfx(c.end === 'died' || c.end === 'worse' ? 'bad' : 'ok');
+    host.rewards.sfx(c.end === 'died' || c.end === 'worse' || c.end === 'harmed' ? 'bad' : 'ok');
     if (c.end === 'cured' && !harmful.length) host.rewards.celebrate();
     const org = orgById(s.org);
     const site = siteById(s.cond.site);
@@ -638,7 +702,7 @@ export function createSim(host: DrugHost, api: Api) {
     const org = orgById(s.org);
     const site = siteById(s.cond.site);
     const given = [...new Set(s.plan.segs.flatMap((x) => x.drugs))];
-    const title = c.end === 'cured' ? `✅ Infection cleared by ${fmtT(c.endT)}` : c.end === 'died' ? `💀 The patient died at ${fmtT(c.endT)}` : c.end === 'better' ? '📈 Getting better at Day 14' : '📉 Not better at Day 14';
+    const title = c.end === 'cured' ? `✅ Infection cleared by ${fmtT(c.endT)}` : c.end === 'died' ? `💀 The patient died at ${fmtT(c.endT)}` : c.end === 'better' ? '📈 Getting better at Day 14' : c.end === 'harmed' ? '⚠️ Infection under control, but the drugs made them sick' : '📉 Not better at Day 14';
     const lines = given.map((id) => {
       const d = drugById(id);
       if (!d) return '';
@@ -660,6 +724,16 @@ export function createSim(host: DrugHost, api: Api) {
     if (site.id === 'mening') {
       if (org.id === 'pneumo') notes.push(s.plan.dexAt !== null && (s.plan.segs[0]?.t ?? 0) + 4 >= s.plan.dexAt ? 'Dexamethasone with the first dose lowers death and hearing loss in pneumococcal meningitis. ✅' : 'Dexamethasone with or before the first dose lowers death and hearing loss in pneumococcal meningitis. It wasn\'t given in time.');
       else if (s.plan.dexAt !== null) notes.push(org.id === 'crypto' ? 'Dexamethasone does harm in cryptococcal meningitis.' : `Dexamethasone only helps pneumococcal meningitis; it can stop once ${org.name} is confirmed.`);
+    }
+    if (c.maxExtra > 0) {
+      const most = s.plan.segs.reduce((a, x) => (extraDrugs(x.drugs, org.minActive) > extraDrugs(a, org.minActive) ? x.drugs : a), [] as string[]);
+      const bl = redundant(most, BETA_LACTAMS);
+      const az = redundant(most, AZOLES);
+      const parts = [`Up to ${most.length} drugs at once.`];
+      if (bl.length) parts.push(`${bl.map(nameOf).join(', ')} added nothing the other beta-lactams didn't already cover; they act on the same target, so they only add side effects.`);
+      if (az.length) parts.push(`${az.map(nameOf).join(', ')} added nothing the other azole${most.filter((d) => AZOLES.includes(d)).length - az.length > 1 ? 's' : ''} didn't cover, and azoles stack liver and QT toxicity.`);
+      parts.push('Past what the infection needs, each extra drug adds harm and resistance pressure. The dashed line on the chart shows the side effects building up.');
+      notes.push(parts.join(' '));
     }
     if (s.cond.crcl < 50) notes.push(`With CrCl ${s.cond.crcl}, many drugs need lower doses (cefepime, piperacillin-tazobactam, carbapenems, fluoroquinolones, TMP-SMX, acyclovir, aminoglycosides, vancomycin by levels).`);
     const reactions = c.events.filter((e) => e.kind === 'bad');
@@ -685,14 +759,17 @@ export function createSim(host: DrugHost, api: Api) {
     const endI = Math.round(c.endT / STEP);
     const x = (t: number) => (Math.sqrt(t / END) * w).toFixed(1); // square-root time so the first hours show
     const pts: string[] = [];
-    for (let i = 0; i <= endI; i += 2) pts.push(`${x(i * STEP)},${(h - clamp(c.B[i], 0, 1.05) / 1.05 * (h - 6) - 3).toFixed(1)}`);
+    const y = (v: number) => (h - clamp(v, 0, 1.05) / 1.05 * (h - 6) - 3).toFixed(1);
+    const hpts: string[] = [];
+    for (let i = 0; i <= endI; i += 2) { pts.push(`${x(i * STEP)},${y(c.B[i])}`); hpts.push(`${x(i * STEP)},${y(c.H[i])}`); }
+    const harmLine = c.H.some((v, i) => i <= endI && v > 0.02) ? `<polyline points="${hpts.join(' ')}" class="ch-harm"/>` : '';
     const marks = s.plan.segs.map((seg) => `<line x1="${x(seg.t)}" x2="${x(seg.t)}" y1="0" y2="${h}" class="ch-seg"/>`).join('');
     const evs = c.events.filter((e) => e.kind === 'bad').map((e) => `<circle cx="${x(e.t)}" cy="6" r="3.5" class="ch-ev"/>`).join('');
     const ticks = [1, 24, 72, 168, 336].map((t) => `<text x="${x(t)}" y="${h + 12}" class="ch-tick">${t < 24 ? '1h' : `d${t / 24}`}</text>`).join('');
     return `<svg viewBox="-4 0 ${w + 8} ${h + 16}" class="burden-chart" role="img" aria-label="How sick the patient was over time">
         <line x1="0" x2="${w}" y1="${(h - (1 / 1.05) * (h - 6) - 3).toFixed(1)}" y2="${(h - (1 / 1.05) * (h - 6) - 3).toFixed(1)}" class="ch-crit"/>
-        ${marks}<polyline points="${pts.join(' ')}" class="ch-line"/>${evs}${ticks}</svg>
-      <p class="muted small">How sick they were over time (top line: critical). Lines mark order changes; dots mark reactions.</p>`;
+        ${marks}<polyline points="${pts.join(' ')}" class="ch-line"/>${harmLine}${evs}${ticks}</svg>
+      <p class="muted small">Solid line: the infection. ${harmLine ? 'Dashed line: side effects from the drugs. ' : ''}Top line: critical. Thin lines mark order changes; dots mark reactions.</p>`;
   }
 
   function view() {

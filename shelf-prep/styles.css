@@ -648,5 +648,6 @@ section.card { margin-top: 16px; }
 .ch-crit { stroke: var(--bad); stroke-dasharray: 4 3; stroke-width: 1; }
 .ch-seg { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; }
 .ch-ev { fill: var(--bad); }
+.ch-harm { fill: none; stroke: var(--bad); stroke-width: 1.8; stroke-dasharray: 4 3; opacity: 0.85; }
 .ch-tick { font-size: 9px; fill: var(--muted); text-anchor: middle; }
 @media (prefers-reduced-motion: reduce) { .organ.glow, .mon-cell.alarm b { animation: none; } }
