@@ -107,6 +107,10 @@ export const AVOID_PREGNANCY: Record<string, string> = {
 export const WARFARIN_UP = ['tmpsmx', 'metro', 'fluc', 'vori', 'cipro', 'levo', 'moxi', 'macro'];
 export const MYASTHENIA = ['amino', 'cipro', 'levo', 'moxi', 'macro', 'polymyx'];
 export const HEPATOTOXIC_TB = ['inh', 'rif', 'pza'];
+// Stacking drugs: past what an infection needs, each extra drug adds side effects and no benefit.
+export const BETA_LACTAMS = ['pen', 'naf', 'amp', 'amc', 'piptazo', 'cefaz', 'ctx', 'ceftaz', 'cefep', 'ceftaro', 'cazavi', 'mero', 'erta'];
+export const AZOLES = ['fluc', 'itra', 'vori', 'posa'];
+export const HEPATOTOXIC = ['fluc', 'itra', 'vori', 'posa', 'amc', 'naf', 'terb', 'pi', 'efav', 'meflo'];
 export const CDIFF_RISK = ['clinda', 'cipro', 'levo', 'moxi', 'ctx', 'cefep', 'ceftaz', 'piptazo', 'mero', 'erta', 'amc'];
 
 /** Ready-made patients, for a quick start or a fixed scenario. */
