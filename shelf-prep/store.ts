@@ -16,6 +16,8 @@ export interface DrugsProgress {
   custom?: Cfg; // last Custom drill settings
   presets?: Preset[]; // Custom drill presets the user saved
   matchBest?: number; // fastest clean Tox Match run, in seconds
+  courses?: Record<string, number>; // hospital course id -> best number of steps right
+  sims?: number; // patient simulator runs finished
 }
 
 /** Custom drill settings (see trainer.ts). */
