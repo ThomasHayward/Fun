@@ -8,7 +8,7 @@ This repo holds small web apps. The main one is **Bugs & Drugs** in `shelf-prep/
 - `shelf-prep/app.ts` wires everything up. `drugs.ts` has the original games (Sprint, Pimp me, Empiric Rx, Codex, Grid). `trainer.ts` has the customizable Custom drill, Mechanism Map, Write the orders, and Tox Match. `study.ts` has Fill the grid and Hospital course. `sim.ts` is the patient simulator. `rewards.ts` has XP, ranks, badges, and streaks. `store.ts` is saved progress (localStorage key `shelfprep.v1`, which must not change or everyone loses progress).
 - Action names are prefixed by file: `d-` (drugs.ts), `t-` (trainer.ts), `s-` (study.ts), `s-sim-` (sim.ts), `r-` (rewards.ts).
 - Feature files (trainer, study, sim) each export `handles(rest)`, `view`, `afterRender`, `actions`, `onKey`, `reset`, and are listed in `modules` in `app.ts`. A new mode can follow the same shape.
-- When you add a new compiled file, add it to `FILES` in `shelf-prep/sw.ts` and bump `CACHE`, or the offline app won't get it.
+- When you add a new compiled file, add it to `FILES` in `shelf-prep/sw.ts`, or the offline app won't get it. The build stamps every link between the app's files with `?v=<build hash>` and renames `CACHE` to match, so each deploy reaches phones as one matching set; there's no version to bump by hand.
 
 ## Where the study content lives
 All questions are generated from data, so adding data adds questions everywhere.
